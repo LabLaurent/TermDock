@@ -1,0 +1,448 @@
+﻿from __future__ import annotations
+
+import posixpath
+import shlex
+from urllib.parse import unquote, urlparse
+
+from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
+from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
+    QPushButton, QSpinBox, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget,
+    QDockWidget,
+)
+
+from .ssh_client import SSHSession
+from .terminal_widget import TerminalWidget
+from .sftp_panel import SftpPanel
+from .version import __version__
+
+
+class ConnectDialog(QDialog):
+    def __init__(self, parent=None, settings: dict | None = None):
+        super().__init__(parent)
+        self.setWindowTitle("Nouvelle connexion SSH")
+        s = settings or {}
+        self.host = QLineEdit(s.get("host", ""))
+        self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(s.get("port", 22)))
+        self.user = QLineEdit(s.get("username", ""))
+        self.password = QLineEdit(s.get("password", "")); self.password.setEchoMode(QLineEdit.Password)
+        self.keyfile = QLineEdit(s.get("keyfile", ""))
+        self.key_btn = QPushButton("…"); self.key_btn.setMaximumWidth(32)
+        self.key_btn.clicked.connect(self.pick_key)
+        key_row = QHBoxLayout(); key_row.setContentsMargins(0, 0, 0, 0)
+        key_row.addWidget(self.keyfile); key_row.addWidget(self.key_btn)
+        key_wrap = QWidget(); key_wrap.setLayout(key_row)
+        self.term = QComboBox(); self.term.addItems(["xterm-256color", "xterm", "vt100", "linux", "screen"])
+
+        form = QFormLayout(self)
+        form.addRow("Hôte:", self.host)
+        form.addRow("Port:", self.port)
+        form.addRow("Utilisateur:", self.user)
+        form.addRow("Mot de passe:", self.password)
+        form.addRow("Clé privée:", key_wrap)
+        form.addRow("Type de terminal:", self.term)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._on_accept); buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+        self.host.setFocus()
+        self.resize(440, 260)
+
+    def _on_accept(self):
+        if not self.host.text().strip():
+            QMessageBox.warning(self, "Connexion", "L'hôte est requis.")
+            return
+        if not self.user.text().strip():
+            QMessageBox.warning(self, "Connexion", "L'utilisateur est requis.")
+            return
+        self.accept()
+
+    def pick_key(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Clé privée")
+        if path:
+            self.keyfile.setText(path)
+
+    def values(self) -> dict:
+        return {
+            "host": self.host.text().strip(),
+            "port": self.port.value(),
+            "username": self.user.text().strip(),
+            "password": self.password.text(),
+            "keyfile": self.keyfile.text().strip(),
+            "term": self.term.currentText(),
+        }
+
+
+class ConnectWorker(QObject):
+    connected = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, params: dict, on_data, on_disconnect):
+        super().__init__()
+        self.params = params
+        self.on_data = on_data
+        self.on_disconnect = on_disconnect
+
+    def run(self):
+        try:
+            session = SSHSession(self.on_data, self.on_disconnect)
+            session.connect(
+                host=self.params["host"],
+                port=int(self.params["port"]),
+                username=self.params["username"],
+                password=self.params.get("password", ""),
+                key_filename=self.params.get("keyfile", ""),
+                term=self.params.get("term", "xterm-256color"),
+            )
+            self.connected.emit(session)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class SessionTab(QWidget):
+    session_disconnected = Signal(object)
+    status = Signal(str)
+    error = Signal(str)
+    data_received = Signal(bytes)
+    session_lost = Signal(str)
+
+    def __init__(self, title: str, parent=None):
+        super().__init__(parent)
+        self.session: SSHSession | None = None
+        self.title = title
+        self.worker_thread: QThread | None = None
+        self._worker: ConnectWorker | None = None
+        self._params: dict = {}
+        self._input_buffer = ""
+        self._home_dir: str | None = None
+        self._pending_cd: str | None = None
+
+        self.terminal = TerminalWidget()
+        self.sftp = SftpPanel()
+        self.terminal.data_sent.connect(self.send_data)
+        self.terminal.resized.connect(self.on_terminal_resized)
+        self.sftp.status.connect(self.status)
+        self.sftp.error.connect(self.error)
+        self.data_received.connect(self._on_data_received)
+        self.session_lost.connect(self._on_session_lost)
+
+        split = QSplitter(Qt.Horizontal)
+        split.addWidget(self.terminal)
+        split.addWidget(self.sftp)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        split.setChildrenCollapsible(False)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(split)
+        self.split = split
+
+        self.terminal.setFocus()
+
+    def start_connect(self, params: dict):
+        self._params = params
+        self.status.emit(f"Connexion à {params['username']}@{params['host']}:{params['port']}…")
+        thread = QThread(self)
+        # Callbacks are invoked from background threads: emit Qt signals for thread safety.
+        worker = ConnectWorker(
+            params,
+            on_data=lambda d: self.data_received.emit(d),
+            on_disconnect=lambda m: self.session_lost.emit(m),
+        )
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.connected.connect(self.on_connected)
+        worker.failed.connect(self.on_failed)
+        worker.connected.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        thread.finished.connect(lambda: setattr(self, "_worker", None))
+        # Keep Python references alive; otherwise the worker can be GC'd before running.
+        self.worker_thread = thread
+        self._worker = worker
+        thread.start()
+
+    def on_connected(self, session: SSHSession):
+        self.session = session
+        try:
+            self.sftp.set_sftp(session.sftp)
+            if session.sftp is not None:
+                try:
+                    self._home_dir = session.sftp.normalize(".")
+                except Exception:
+                    self._home_dir = None
+        except Exception as exc:
+            self.error.emit(f"SFTP indisponible: {exc}")
+        # sync terminal size with remote pty
+        cols = max(2, (self.terminal.width() - 8) // max(1, self.terminal.char_w))
+        rows = max(2, (self.terminal.height() - 8) // max(1, self.terminal.char_h))
+        self.terminal.emulator.resize(cols, rows)
+        try:
+            session.resize(cols, rows)
+        except Exception:
+            pass
+        self.status.emit(f"Connecté à {self.title}")
+        self.terminal.setFocus()
+        self.terminal.update()
+
+    def on_failed(self, message: str):
+        self.session = None
+        self.sftp.set_sftp(None)
+        self.error.emit(f"Échec de la connexion à {self.title}: {message}")
+        self.session_disconnected.emit(self)
+
+    def _on_session_lost(self, message: str):
+        self.session = None
+        self.sftp.set_sftp(None)
+        self.status.emit(message)
+        self.session_disconnected.emit(self)
+
+    def _on_data_received(self, data: bytes):
+        self.terminal.feed(data)
+        # Bonus: detect OSC 7 cwd reports (file://host/path) emitted by some shells.
+        self._detect_osc7(data)
+
+    def _detect_osc7(self, data: bytes) -> None:
+        # OSC 7 format: ESC ] 7 ; file://host/path BEL  or ST (ESC \)
+        try:
+            text = data.decode("utf-8", errors="ignore")
+        except Exception:
+            return
+        marker = "\x1b]7;"
+        pos = 0
+        while True:
+            i = text.find(marker, pos)
+            if i < 0:
+                return
+            start = i + len(marker)
+            end_bel = text.find("\x07", start)
+            end_st = text.find("\x1b\\", start)
+            ends = [e for e in (end_bel, end_st) if e >= 0]
+            if not ends:
+                return
+            end = min(ends)
+            payload = text[start:end]
+            pos = end + 1
+            if payload.startswith("file://"):
+                try:
+                    path = unquote(urlparse(payload).path)
+                except Exception:
+                    continue
+                if path:
+                    self._schedule_sftp_cd(path)
+
+    def send_data(self, data: bytes):
+        if self.session:
+            self.session.send(data)
+        self._track_input_for_cd(data)
+
+    def _track_input_for_cd(self, data: bytes) -> None:
+        # Only handle simple typed input; ignore paste/control sequences except Enter/BS.
+        if not data:
+            return
+        # Ignore escape sequences (arrows, function keys, etc.)
+        if data.startswith(b"\x1b"):
+            return
+        try:
+            text = data.decode("utf-8", errors="ignore")
+        except Exception:
+            return
+        for ch in text:
+            if ch in ("\r", "\n"):
+                line = self._input_buffer.strip()
+                self._input_buffer = ""
+                self._maybe_follow_cd(line)
+            elif ch == "\x7f" or ch == "\x08":
+                self._input_buffer = self._input_buffer[:-1]
+            elif ch == "\x03" or ch == "\x15":  # Ctrl+C / Ctrl+U
+                self._input_buffer = ""
+            elif ch.isprintable():
+                self._input_buffer += ch
+            # ignore other control chars
+
+    def _maybe_follow_cd(self, line: str) -> None:
+        if not line:
+            return
+        # handle common forms: cd /path, cd, cd .., cd ~, cd ~/x, sudo cd ... (rare), "cd /etc"
+        # also handle "cd/etc" (missing space) as a convenience.
+        cmd = line
+        # take first command before ; && || |
+        for sep in ("&&", "||", ";", "|"):
+            if sep in cmd:
+                cmd = cmd.split(sep)[0].strip()
+                break
+        cmd = cmd.strip()
+        if cmd.startswith("cd") and len(cmd) > 2 and not cmd[2].isspace():
+            # e.g. cd/etc or cd..
+            arg = cmd[2:]
+            cmd = "cd " + arg
+        try:
+            parts = shlex.split(cmd)
+        except Exception:
+            parts = cmd.split()
+        if not parts or parts[0] != "cd":
+            return
+        if len(parts) == 1:
+            target = "~"
+        else:
+            target = parts[1]
+        # ignore "cd -" (would need shell state)
+        if target == "-":
+            return
+        self._schedule_sftp_cd(target)
+
+    def _schedule_sftp_cd(self, target: str) -> None:
+        if self.session is None or self.session.sftp is None:
+            return
+        # Resolve target relative to current SFTP path.
+        current = self.sftp.path or "."
+        home = self._home_dir or current
+        if target == "~" or target == "":
+            resolved = home
+        elif target.startswith("~/"):
+            resolved = posixpath.normpath(posixpath.join(home, target[2:]))
+        elif posixpath.isabs(target):
+            resolved = posixpath.normpath(target)
+        else:
+            resolved = posixpath.normpath(posixpath.join(current, target))
+
+        # Delay slightly so the remote shell has applied the cd first (nice for error cases
+        # we still attempt; navigate() will show error only if path doesn't exist).
+        self._pending_cd = resolved
+        QTimer.singleShot(250, lambda p=resolved: self._apply_sftp_cd(p))
+
+    def _apply_sftp_cd(self, path: str) -> None:
+        if self.session is None or self.session.sftp is None:
+            return
+        try:
+            # normalize/validate via SFTP; navigate handles UI refresh
+            self.sftp.navigate(path, quiet=True)
+        except Exception:
+            pass
+
+    def on_terminal_resized(self, cols: int, rows: int):
+        if self.session:
+            self.session.resize(cols, rows)
+
+    def close_session(self):
+        if self.session:
+            self.session.close()
+            self.session = None
+        self.sftp.set_sftp(None)
+        if self.worker_thread and self.worker_thread.isRunning():
+            self.worker_thread.quit()
+            self.worker_thread.wait(2000)
+
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("SSH Client — Terminal + SFTP")
+        self.resize(1280, 760)
+        self._settings = {"host": "", "port": 22, "username": "", "password": "", "keyfile": ""}
+
+        self.tabs = QTabWidget()
+        self.tabs.setTabsClosable(True)
+        self.tabs.tabCloseRequested.connect(self.close_tab)
+        self.tabs.currentChanged.connect(self.on_tab_changed)
+        self.setCentralWidget(self.tabs)
+
+        tb = QToolBar("Connexion")
+        self.addToolBar(tb)
+        new_act = QAction("+ Nouvelle connexion", self)
+        new_act.triggered.connect(self.new_connection)
+        tb.addAction(new_act)
+        close_act = QAction("Fermer l'onglet", self)
+        close_act.triggered.connect(lambda: self.close_tab(self.tabs.currentIndex()))
+        tb.addAction(close_act)
+        tb.addSeparator()
+        self.status_label = QLabel("Prêt")
+        tb.addWidget(self.status_label)
+
+        self.version_label = QLabel(f"v{__version__}")
+        self.version_label.setStyleSheet("color: #888; padding-left: 8px; padding-right: 4px;")
+        self.version_label.setToolTip(f"Version {__version__}")
+        self.statusBar().addPermanentWidget(self.version_label)
+
+        self.log = QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMaximumHeight(110)
+        dock = QDockWidget("Journal", self)
+        dock.setWidget(self.log)
+        dock.setAllowedAreas(Qt.BottomDockWidgetArea | Qt.TopDockWidgetArea)
+        self.addDockWidget(Qt.BottomDockWidgetArea, dock)
+        self.log_dock = dock
+
+        QTimer.singleShot(100, self.new_connection)
+
+    def new_connection(self):
+        dlg = ConnectDialog(self, self._settings)
+        if dlg.exec() != QDialog.Accepted:
+            if self.tabs.count() == 0:
+                self.statusBar().showMessage("Aucune connexion.")
+            return
+        params = dlg.values()
+        self._settings.update({k: v for k, v in params.items() if k != "password"})
+        # keep password in memory only for convenience during session, not persisted
+        self._settings["password"] = params.get("password", "")
+        title = f"{params['username']}@{params['host']}"
+        tab = SessionTab(title)
+        tab.status.connect(self.show_status)
+        tab.error.connect(self.show_error)
+        tab.session_disconnected.connect(self.on_session_disconnected)
+        idx = self.tabs.addTab(tab, title)
+        self.tabs.setCurrentIndex(idx)
+        tab.start_connect(params)
+
+    def on_session_disconnected(self, tab: SessionTab):
+        idx = self.tabs.indexOf(tab)
+        if idx >= 0:
+            self.tabs.setTabText(idx, tab.title + " (déconnecté)")
+
+    def on_tab_changed(self, idx):
+        w = self.tabs.widget(idx)
+        if isinstance(w, SessionTab):
+            w.terminal.setFocus()
+
+    def close_tab(self, idx):
+        if idx < 0:
+            return
+        w = self.tabs.widget(idx)
+        if isinstance(w, SessionTab):
+            w.close_session()
+        self.tabs.removeTab(idx)
+
+    def show_status(self, text: str):
+        self.status_label.setText(text)
+        self.log.appendPlainText(text)
+        self.statusBar().showMessage(text, 5000)
+
+    def show_error(self, text: str):
+        self.status_label.setText(text)
+        self.log.appendPlainText("[ERREUR] " + text)
+        self.log_dock.show()
+        self.statusBar().showMessage(text, 8000)
+        QMessageBox.critical(self, "Erreur SSH", text)
+
+    def closeEvent(self, event: QCloseEvent):
+        for i in range(self.tabs.count()):
+            w = self.tabs.widget(i)
+            if isinstance(w, SessionTab):
+                w.close_session()
+        event.accept()
+
+
+def main():
+    import sys
+    from PySide6.QtWidgets import QApplication
+    app = QApplication(sys.argv)
+    app.setApplicationName("SSH Client SFTP")
+    app.setStyle("Fusion")
+    win = MainWindow()
+    win.show()
+    sys.exit(app.exec())
+
+
+
