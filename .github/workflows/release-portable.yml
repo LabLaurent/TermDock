@@ -1,0 +1,53 @@
+﻿name: Build portable Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pyinstaller
+
+      - name: Build portable exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --noconsole --onedir --name "SSH-SFTP-Client" --collect-all pyte main.py
+          $version = python -c "from app.version import __version__; print(__version__)"
+          $version = $version.Trim()
+          $zip = "dist/SSH-SFTP-Client-portable-win64-v$version.zip"
+          Compress-Archive -Path "dist/SSH-SFTP-Client/*" -DestinationPath $zip -Force
+          echo "ZIP_PATH=$zip" >> $env:GITHUB_ENV
+          echo "APP_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SSH-SFTP-Client-portable-win64
+          path: ${{ env.ZIP_PATH }}
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_PATH }}
+          generate_release_notes: true

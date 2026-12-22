@@ -9,7 +9,7 @@ Application desktop (PySide6) réunissant :
 - plusieurs sessions sous forme d’**onglets**,
 - synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP).
 
-## Installation
+## Installation (depuis les sources)
 
 ```powershell
 py -3.12 -m venv .venv
@@ -29,7 +29,7 @@ convention détaillée sur Wikipedia : https://fr.wikipedia.org/wiki/Version_d%2
 
 - Version courante : définie dans `app/version.py` (`__version__`).
 - Historique : `CHANGELOG.md`.
-- Tag git : `vX.Y.Z` (ex. `v0.1.0`).
+- Tag git : `vX.Y.Z` (ex. `v0.1.1`).
 
 ### Publier une nouvelle version
 1. Mettre à jour `app/version.py` (`__version__`).
@@ -41,6 +41,25 @@ convention détaillée sur Wikipedia : https://fr.wikipedia.org/wiki/Version_d%2
    git tag -a vX.Y.Z -m "vX.Y.Z"
    git push origin main --tags
    ```
+
+## Exécutable portable (.exe) et mise à jour
+
+### Build portable local (Windows)
+```powershell
+.\build_portable.ps1
+```
+Produit un ZIP portable : `dist/SSH-SFTP-Client-portable-win64-vX.Y.Z.zip` contenant
+`SSH-SFTP-Client.exe` (mode `--onedir` PyInstaller, sans installation).
+
+### Release automatique (GitHub Actions)
+Le workflow `.github/workflows/release-portable.yml` build le portable Windows et l’attache
+à la **GitHub Release** quand un tag `v*` est poussé (ou via exécution manuelle).
+
+### Mise à jour
+- L’appli affiche sa version en bas à droite et propose **Aide → Vérifier les mises à jour**.
+- La vérification consulte la dernière release GitHub (`LabLaurent/ssh-sftp-client`) et propose
+  d’ouvrir la page de téléchargement si une version plus récente existe.
+- Mise à jour portable : télécharger le nouveau ZIP, puis remplacer le dossier de l’app.
 
 ## Couleurs dans le terminal SSH
 

@@ -2,6 +2,7 @@
 
 import posixpath
 import shlex
+import webbrowser
 from urllib.parse import unquote, urlparse
 
 from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
@@ -16,7 +17,8 @@ from PySide6.QtWidgets import (
 from .ssh_client import SSHSession
 from .terminal_widget import TerminalWidget
 from .sftp_panel import SftpPanel
-from .version import __version__
+from .update import check_for_update
+from .version import __version__, GITHUB_REPO
 
 
 class ConnectDialog(QDialog):
@@ -361,6 +363,12 @@ class MainWindow(QMainWindow):
         self.status_label = QLabel("Prêt")
         tb.addWidget(self.status_label)
 
+        help_tb = QToolBar("Aide")
+        self.addToolBar(help_tb)
+        update_act = QAction("Vérifier les mises à jour", self)
+        update_act.triggered.connect(self.check_updates)
+        help_tb.addAction(update_act)
+
         self.version_label = QLabel(f"v{__version__}")
         self.version_label.setStyleSheet("color: #888; padding-left: 8px; padding-right: 4px;")
         self.version_label.setToolTip(f"Version {__version__}")
@@ -426,6 +434,33 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(text, 8000)
         QMessageBox.critical(self, "Erreur SSH", text)
 
+    def check_updates(self):
+        try:
+            info = check_for_update()
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Mises à jour",
+                f"Impossible de vérifier les mises à jour.\n\n{exc}\n\nDépôt : https://github.com/{GITHUB_REPO}/releases",
+            )
+            return
+        if info.has_update:
+            reply = QMessageBox.question(
+                self,
+                "Mise à jour disponible",
+                f"Une nouvelle version est disponible.\n\nVersion actuelle : {info.current}\nDernière version : {info.latest}\n\nOuvrir la page de téléchargement ?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if reply == QMessageBox.Yes:
+                webbrowser.open(info.url)
+        else:
+            latest = info.latest or info.current
+            QMessageBox.information(
+                self,
+                "Mises à jour",
+                f"Vous utilisez la dernière version.\n\nVersion actuelle : {info.current}\nDernière version : {latest}",
+            )
+
     def closeEvent(self, event: QCloseEvent):
         for i in range(self.tabs.count()):
             w = self.tabs.widget(i)
@@ -443,6 +478,9 @@ def main():
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
+
+
+
 
 
 

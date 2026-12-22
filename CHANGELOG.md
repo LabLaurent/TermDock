@@ -3,6 +3,12 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [0.1.1] - 2026-12-22
+### Ajouté
+- Packaging portable Windows (.exe via PyInstaller) + script `build_portable.ps1`.
+- Workflow GitHub Actions pour publier le ZIP portable sur les releases taguées `v*`.
+- Menu "Aide → Vérifier les mises à jour" (vérifie la dernière release GitHub).
+
 ## [0.1.0] - 2026-12-22
 ### Ajouté
 - Client SSH desktop (PySide6 + Paramiko) avec terminal interactif ANSI/couleurs.
