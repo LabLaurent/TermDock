@@ -84,3 +84,4 @@ de couleurs, activez-les côté serveur/utilisateur :
 
 Le client envoie déjà `TERM=xterm-256color` lors de la connexion (réglable dans la boîte de
 connexion).
+
