@@ -1,23 +1,29 @@
 ﻿from __future__ import annotations
 
+import os
 import posixpath
 import shlex
+import sys
 import webbrowser
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
-from PySide6.QtGui import QAction, QCloseEvent
+from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer, QProcess
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget,
     QDockWidget,
 )
 
+from .icons import app_icon
 from .ssh_client import SSHSession
 from .terminal_widget import TerminalWidget
 from .sftp_panel import SftpPanel
-from .theme import THEMES, apply_theme, get_saved_theme, save_theme
+from .theme import (
+    START_MODES, THEMES, apply_theme, get_saved_theme, get_start_mode,
+    save_start_mode, save_theme,
+)
 from .update import check_for_update
 from .version import __version__, GITHUB_REPO
 
@@ -357,15 +363,20 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Paramètres")
-        self.resize(320, 140)
+        self.resize(340, 170)
         self.theme_combo = QComboBox()
         for key, cfg in THEMES.items():
             self.theme_combo.addItem(cfg["label"], key)
-        current = get_saved_theme()
-        self.theme_combo.setCurrentIndex(self.theme_combo.findData(current))
+        self.theme_combo.setCurrentIndex(self.theme_combo.findData(get_saved_theme()))
+
+        self.start_combo = QComboBox()
+        for key, label in START_MODES.items():
+            self.start_combo.addItem(label, key)
+        self.start_combo.setCurrentIndex(self.start_combo.findData(get_start_mode()))
 
         form = QFormLayout(self)
         form.addRow("Thème :", self.theme_combo)
+        form.addRow("Affichage au démarrage :", self.start_combo)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -374,11 +385,15 @@ class SettingsDialog(QDialog):
     def selected_theme(self) -> str:
         return str(self.theme_combo.currentData())
 
+    def selected_start_mode(self) -> str:
+        return str(self.start_combo.currentData())
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("TermDock — SSH + SFTP")
+        self.setWindowIcon(app_icon())
         self.resize(1280, 760)
         self._settings = {"host": "", "port": 22, "username": "", "password": "", "keyfile": ""}
 
@@ -405,6 +420,11 @@ class MainWindow(QMainWindow):
         settings_act = QAction("⚙ Paramètres", self)
         settings_act.triggered.connect(self.open_settings)
         help_tb.addAction(settings_act)
+        self.fullscreen_act = QAction("⛶ Plein écran", self)
+        self.fullscreen_act.setShortcut(QKeySequence.FullScreen)
+        self.fullscreen_act.setCheckable(True)
+        self.fullscreen_act.triggered.connect(self.toggle_fullscreen)
+        help_tb.addAction(self.fullscreen_act)
         update_act = QAction("Vérifier les mises à jour", self)
         update_act.triggered.connect(self.check_updates)
         help_tb.addAction(update_act)
@@ -506,18 +526,66 @@ class MainWindow(QMainWindow):
                 f"Vous utilisez la derni\u00e8re version.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {latest}",
             )
 
+    def apply_start_mode(self):
+        mode = get_start_mode()
+        if mode == "maximized":
+            self.showMaximized()
+        elif mode == "fullscreen":
+            self.showFullScreen()
+        else:
+            self.showNormal()
+        self.fullscreen_act.setChecked(self.isFullScreen())
+
+    def toggle_fullscreen(self):
+        if self.isFullScreen():
+            if get_start_mode() == "maximized":
+                self.showMaximized()
+            else:
+                self.showNormal()
+        else:
+            self.showFullScreen()
+        self.fullscreen_act.setChecked(self.isFullScreen())
+
     def open_settings(self):
+        previous_theme = get_saved_theme()
+        previous_mode = get_start_mode()
         dlg = SettingsDialog(self)
         if dlg.exec() != QDialog.Accepted:
             return
         theme = dlg.selected_theme()
+        mode = dlg.selected_start_mode()
         save_theme(theme)
-        apply_theme(self.application(), theme)
+        save_start_mode(mode)
+        apply_theme(QApplication.instance(), theme)
         for i in range(self.tabs.count()):
             w = self.tabs.widget(i)
             if isinstance(w, SessionTab):
                 w.terminal.set_theme(theme)
-        self.show_status(f"Thème : {THEMES[theme]['label']}")
+        self.show_status(f"Thème : {THEMES[theme]['label']} — Affichage : {START_MODES[mode]}")
+        if theme == previous_theme and mode == previous_mode:
+            return
+        reply = QMessageBox.question(
+            self,
+            "Redémarrer TermDock",
+            "Pour appliquer entièrement ces réglages, TermDock doit redémarrer.\n\nRedémarrer maintenant ?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if reply == QMessageBox.Yes:
+            self.restart_app()
+        else:
+            self.show_status("Réglages enregistrés : seront appliqués au prochain redémarrage.")
+
+    def restart_app(self):
+        program = sys.executable
+        if getattr(sys, "frozen", False):
+            args = sys.argv[1:]
+        else:
+            main_py = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "main.py"))
+            args = [main_py] + sys.argv[1:]
+        self.close()
+        QProcess.startDetached(program, args)
+        QApplication.quit()
 
     def closeEvent(self, event: QCloseEvent):
         for i in range(self.tabs.count()):
@@ -533,6 +601,7 @@ def main():
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName("TermDock")
+    app.setWindowIcon(app_icon())
     apply_theme(app, get_saved_theme())
     font = QFont(app.font())
     if font.pointSize() > 0:
@@ -542,6 +611,7 @@ def main():
     app.setFont(font)
     win = MainWindow()
     win.show()
+    win.apply_start_mode()
     sys.exit(app.exec())
 
 

@@ -12,7 +12,7 @@ if (-not (Test-Path $py)) { $py = "py" }
 if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
 if (Test-Path "dist") { Remove-Item -Recurse -Force "dist" }
 
-& $py -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --collect-all pyte main.py
+& $py -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --icon "assets\termdock.ico" --add-data "assets\termdock.ico;assets" --collect-all pyte main.py
 
 $version = & $py -c "from app.version import __version__; print(__version__)"
 $version = $version.Trim()

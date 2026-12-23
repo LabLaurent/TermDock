@@ -3,6 +3,16 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [0.1.5] - 2026-12-23
+### Ajouté
+- Icône de l'application (`assets/termdock.ico`) intégrée à l'exe portable et à la fenêtre/barre des tâches.
+- Action « Nouveau fichier… » dans le menu clic droit du panneau SFTP.
+- Réglage « Affichage au démarrage » (Fenêtre / Maximisée / Plein écran) dans **⚙ Paramètres**, plus bouton « ⛶ Plein écran » (F11) pour basculer à tout moment.
+- Proposition de redémarrage (Oui / Non) après changement du thème ou de l'affichage au démarrage.
+
+### Corrigé
+- Application immédiate du thème : erreur lors du changement à chaud (`self.application()` → `QApplication.instance()`).
+
 ## [0.1.4] - 2026-12-23
 ### Ajouté
 - Bouton « ⚙ Paramètres » avec choix du thème clair / sombre (interface + terminal, sauvegardé entre les lancements).

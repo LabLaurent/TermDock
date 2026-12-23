@@ -8,7 +8,8 @@ Client desktop SSH + SFTP (PySide6) réunissant :
 - les deux dans **la même fenêtre**, côte à côte (panneau partageable via le splitter),
 - plusieurs sessions sous forme d’**onglets**,
 - synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP).
-- **thème clair / sombre** réglable depuis **⚙ Paramètres** (mémorisé entre les lancements).
+- **thème clair / sombre** et **affichage au démarrage** (fenêtre / maximisée / plein écran) réglables depuis **⚙ Paramètres** (mémorisés entre les lancements ; un redémarrage est proposé après changement). Bascule plein écran à tout moment avec **F11** ou le bouton « ⛶ Plein écran ».
+- menu clic droit SFTP : télécharger, envoyer, **nouveau fichier**, nouveau dossier, renommer, supprimer.
 
 ## Installation (depuis les sources)
 

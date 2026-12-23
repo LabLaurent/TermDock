@@ -106,6 +106,13 @@ THEMES = {
 }
 
 
+START_MODES = {
+    "window": "Fenêtre",
+    "maximized": "Maximisée",
+    "fullscreen": "Plein écran",
+}
+
+
 def get_saved_theme() -> str:
     value = str(QSettings("TermDock", "TermDock").value("theme", "dark"))
     return value if value in THEMES else "dark"
@@ -114,6 +121,16 @@ def get_saved_theme() -> str:
 def save_theme(name: str) -> None:
     if name in THEMES:
         QSettings("TermDock", "TermDock").setValue("theme", name)
+
+
+def get_start_mode() -> str:
+    value = str(QSettings("TermDock", "TermDock").value("start_mode", "window"))
+    return value if value in START_MODES else "window"
+
+
+def save_start_mode(mode: str) -> None:
+    if mode in START_MODES:
+        QSettings("TermDock", "TermDock").setValue("start_mode", mode)
 
 
 def apply_theme(app: QApplication, name: str) -> None:
@@ -127,4 +144,6 @@ def apply_theme(app: QApplication, name: str) -> None:
         else:
             palette.setColor(key, QColor(value))
     app.setPalette(palette)
+    # Clear first to force Qt to invalidate cached styles on already-open widgets.
+    app.setStyleSheet("")
     app.setStyleSheet(theme["stylesheet"])

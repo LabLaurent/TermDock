@@ -31,7 +31,7 @@ jobs:
       - name: Build portable exe
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --collect-all pyte main.py
+          python -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --icon "assets\termdock.ico" --add-data "assets\termdock.ico;assets" --collect-all pyte main.py
           $version = python -c "from app.version import __version__; print(__version__)"
           $version = $version.Trim()
           $zip = "dist/TermDock-portable-win64-v$version.zip"

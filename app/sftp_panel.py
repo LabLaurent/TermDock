@@ -61,10 +61,12 @@ class SftpPanel(QWidget):
         self.delete_action.triggered.connect(self.delete_selected)
         self.newdir_action = QAction("Nouveau dossier…", self)
         self.newdir_action.triggered.connect(self.new_directory)
+        self.newfile_action = QAction("Nouveau fichier…", self)
+        self.newfile_action.triggered.connect(self.new_file)
 
         for a in (
             self.download_action, self.upload_action, self.upload_dir_action,
-            self.newdir_action, self.rename_action, self.delete_action,
+            self.newfile_action, self.newdir_action, self.rename_action, self.delete_action,
         ):
             self.tree.addAction(a)
 
@@ -279,6 +281,21 @@ class SftpPanel(QWidget):
             self.sftp.mkdir(path)
         except IOError:
             pass
+
+    def new_file(self) -> None:
+        if self.sftp is None:
+            return
+        name, ok = QInputDialog.getText(self, "Nouveau fichier", "Nom du fichier :")
+        if not ok or not name:
+            return
+        remote = str(PurePosixPath(self.path) / name)
+        try:
+            with self.sftp.open(remote, "wx"):
+                pass
+            self.refresh()
+            self.status.emit(f"Fichier créé : {name}")
+        except Exception as exc:
+            self.error.emit(f"Échec de la création : {exc}")
 
     def new_directory(self) -> None:
         if self.sftp is None:
