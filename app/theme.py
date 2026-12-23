@@ -129,6 +129,12 @@ def save_theme(name: str) -> None:
         QSettings("TermDock", "TermDock").setValue("theme", name)
 
 
+TAB_MODES = {
+    "server": "Serveur (bash/zsh)",
+    "local": "Locale (depuis SFTP)",
+}
+
+
 def get_start_mode() -> str:
     value = str(QSettings("TermDock", "TermDock").value("start_mode", "window"))
     return value if value in START_MODES else "window"
@@ -137,6 +143,16 @@ def get_start_mode() -> str:
 def save_start_mode(mode: str) -> None:
     if mode in START_MODES:
         QSettings("TermDock", "TermDock").setValue("start_mode", mode)
+
+
+def get_tab_mode() -> str:
+    value = str(QSettings("TermDock", "TermDock").value("tab_mode", "server"))
+    return value if value in TAB_MODES else "server"
+
+
+def save_tab_mode(mode: str) -> None:
+    if mode in TAB_MODES:
+        QSettings("TermDock", "TermDock").setValue("tab_mode", mode)
 
 
 def apply_theme(app: QApplication, name: str) -> None:

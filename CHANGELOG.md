@@ -3,6 +3,14 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.0.0] - 2026-12-23
+### Ajouté
+- **Complétion TAB** dans le terminal SSH : `Tab` est désormais transmis au shell distant (complétion native bash/zsh des commandes et fichiers) au lieu d'être intercepté par Qt pour le changement de focus (`Maj+Tab` continue de changer de focus).
+- Réglage « Complétion TAB » dans **⚙ Paramètres** : `Serveur (bash/zsh)` (par défaut) ou `Locale (depuis SFTP)` pour compléter noms de fichiers/dossiers et commandes courantes même sur un shell minimal.
+
+### Note
+- Première version stable : périmètre complet (SSH + SFTP intégrés, onglets, synchronisation `cd`, thèmes, copier/coller, complétion, portable Windows). À partir de 1.0, la compatibilité des réglages et des fonctionnalités existantes est préservée.
+
 ## [0.1.6] - 2026-12-23
 ### Ajouté
 - Copier/coller dans le terminal SSH : sélection à la souris (clic-glissé), `Ctrl+C` / `Ctrl+Maj+C` / `Ctrl+Insert` pour copier, `Ctrl+V` / `Ctrl+Maj+V` / `Maj+Insert` / clic molette pour coller, menu clic droit Copier/Coller, et prise en charge du « bracketed paste ».

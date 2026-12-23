@@ -11,6 +11,7 @@ Client desktop SSH + SFTP (PySide6) réunissant :
 - **thème clair / sombre** et **affichage au démarrage** (fenêtre / maximisée / plein écran) réglables depuis **⚙ Paramètres** (mémorisés entre les lancements ; un redémarrage est proposé après changement). Bascule plein écran à tout moment avec **F11** ou le bouton « ⛶ Plein écran ».
 - menu clic droit SFTP : télécharger, envoyer, **nouveau fichier**, nouveau dossier, renommer, supprimer.
 - **copier/coller dans le terminal** : sélection à la souris puis `Ctrl+C` (ou `Ctrl+Maj+C`), coller avec `Ctrl+V` (ou clic molette / menu clic droit) ; `Ctrl+C` sans sélection envoie l'interruption au serveur.
+- **complétion TAB** : `Tab` complète les commandes et noms de fichiers via le shell distant (bash/zsh) ; un mode « Locale (depuis SFTP) » est disponible dans **⚙ Paramètres** pour les shells minimaux. `Maj+Tab` change de focus.
 
 ## Installation (depuis les sources)
 
@@ -32,7 +33,7 @@ convention détaillée sur Wikipedia : https://fr.wikipedia.org/wiki/Version_d%2
 
 - Version courante : définie dans `app/version.py` (`__version__`).
 - Historique : `CHANGELOG.md`.
-- Tag git : `vX.Y.Z` (ex. `v0.1.2`).
+- Tag git : `vX.Y.Z` (ex. `v1.0.0`).
 
 ### Publier une nouvelle version
 1. Mettre à jour `app/version.py` (`__version__`).

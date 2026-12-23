@@ -1,6 +1,6 @@
 ﻿from __future__ import annotations
 
-from PySide6.QtCore import Qt, QRect, QSize, Signal
+from PySide6.QtCore import QEvent, Qt, QRect, QSize, Signal
 from PySide6.QtGui import (
     QClipboard, QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPalette,
 )
@@ -13,6 +13,7 @@ from .theme import THEMES, get_saved_theme
 class TerminalWidget(QWidget):
     data_sent = Signal(bytes)
     resized = Signal(int, int)
+    tab_pressed = Signal()
 
     def __init__(self, parent=None, cols: int = 120, rows: int = 32):
         super().__init__(parent)
@@ -167,6 +168,18 @@ class TerminalWidget(QWidget):
         self.update()
 
     # ----- input --------------------------------------------------------
+    def event(self, event: QEvent) -> bool:
+        # QWidget::event() handles Tab as focus navigation *before* keyPressEvent.
+        # In a terminal, Tab must reach the remote shell for completion.
+        if (
+            event.type() == QEvent.KeyPress
+            and event.key() == Qt.Key_Tab
+            and not (event.modifiers() & Qt.ShiftModifier)
+        ):
+            self.keyPressEvent(event)
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         key = event.key()
         text = event.text()
@@ -201,7 +214,9 @@ class TerminalWidget(QWidget):
         elif key == Qt.Key_Backspace:
             data = b"\x7f"
         elif key == Qt.Key_Tab:
-            data = b"\t"
+            self.tab_pressed.emit()
+            event.accept()
+            return
         elif key == Qt.Key_Escape:
             data = b"\x1b"
         elif key == Qt.Key_Up:

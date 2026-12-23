@@ -3,6 +3,7 @@
 import os
 import posixpath
 import shlex
+import stat as stat_mod
 import sys
 import webbrowser
 from urllib.parse import unquote, urlparse
@@ -21,11 +22,22 @@ from .ssh_client import SSHSession
 from .terminal_widget import TerminalWidget
 from .sftp_panel import SftpPanel
 from .theme import (
-    START_MODES, THEMES, apply_theme, get_saved_theme, get_start_mode,
-    save_start_mode, save_theme,
+    START_MODES, TAB_MODES, THEMES, apply_theme, get_saved_theme, get_start_mode,
+    get_tab_mode, save_start_mode, save_tab_mode, save_theme,
 )
 from .update import check_for_update
 from .version import __version__, GITHUB_REPO
+
+
+COMMON_COMMANDS = (
+    "ls", "cd", "pwd", "cat", "less", "more", "head", "tail", "grep", "find",
+    "mkdir", "rmdir", "rm", "cp", "mv", "touch", "chmod", "chown", "ln",
+    "tar", "gzip", "gunzip", "zip", "unzip", "ssh", "scp", "sftp", "rsync",
+    "curl", "wget", "python3", "python", "git", "vim", "nano", "vi",
+    "ps", "top", "htop", "df", "du", "free", "uname", "whoami", "id",
+    "echo", "export", "env", "which", "man", "sudo", "systemctl",
+    "journalctl", "date", "uptime", "history", "exit", "clear",
+)
 
 
 class ConnectDialog(QDialog):
@@ -144,6 +156,7 @@ class SessionTab(QWidget):
         self.terminal = TerminalWidget()
         self.sftp = SftpPanel()
         self.terminal.data_sent.connect(self.send_data)
+        self.terminal.tab_pressed.connect(self._handle_tab)
         self.terminal.resized.connect(self.on_terminal_resized)
         self.sftp.status.connect(self.status)
         self.sftp.error.connect(self.error)
@@ -285,6 +298,63 @@ class SessionTab(QWidget):
                 self._input_buffer += ch
             # ignore other control chars
 
+    def _handle_tab(self) -> None:
+        if get_tab_mode() == "server" or self.sftp.sftp is None:
+            if self.session:
+                self.session.send(b"\t")
+            return
+        self._local_tab_complete()
+
+    def _local_tab_complete(self) -> None:
+        """Complete the current word using the SFTP directory + common commands."""
+        assert self.session is not None
+        line = self._input_buffer
+        if not line or line[-1].isspace():
+            return
+        idx = len(line)
+        while idx > 0 and not line[idx - 1].isspace():
+            idx -= 1
+        word = line[idx:]
+        prefix_dir, prefix_name = posixpath.split(word)
+        if prefix_dir:
+            try:
+                base = self.sftp.sftp.normalize(prefix_dir)
+            except Exception:
+                return
+            display_dir = prefix_dir.rstrip("/") + "/"
+        else:
+            base = self.sftp.path or "."
+            display_dir = ""
+        try:
+            attrs = self.sftp.sftp.listdir_attr(base)
+        except Exception:
+            return
+        candidates: list[tuple[str, str]] = []
+        for attr in attrs:
+            name = attr.filename
+            if name.startswith(prefix_name):
+                is_dir = attr.st_mode is not None and stat_mod.S_ISDIR(attr.st_mode)
+                candidates.append((display_dir + name + ("/" if is_dir else " "), name))
+        if not prefix_dir and idx == 0:
+            for cmd in COMMON_COMMANDS:
+                if cmd.startswith(prefix_name):
+                    candidates.append((cmd + " ", cmd))
+        if not candidates:
+            return
+        if len(candidates) == 1:
+            completion = candidates[0][0]
+        else:
+            common = posixpath.commonprefix([c[1] for c in candidates])
+            if len(common) <= len(prefix_name):
+                self.status.emit("Complétions : " + ", ".join(sorted(c[1] for c in candidates)))
+                return
+            completion = display_dir + common
+        suffix = completion[len(word):]
+        if not suffix:
+            return
+        self.session.send(b"\b" * len(word) + suffix.encode("utf-8"))
+        self._input_buffer = line[:idx] + completion
+
     def _maybe_follow_cd(self, line: str) -> None:
         if not line:
             return
@@ -363,7 +433,7 @@ class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Paramètres")
-        self.resize(340, 170)
+        self.resize(360, 200)
         self.theme_combo = QComboBox()
         for key, cfg in THEMES.items():
             self.theme_combo.addItem(cfg["label"], key)
@@ -374,9 +444,15 @@ class SettingsDialog(QDialog):
             self.start_combo.addItem(label, key)
         self.start_combo.setCurrentIndex(self.start_combo.findData(get_start_mode()))
 
+        self.tab_combo = QComboBox()
+        for key, label in TAB_MODES.items():
+            self.tab_combo.addItem(label, key)
+        self.tab_combo.setCurrentIndex(self.tab_combo.findData(get_tab_mode()))
+
         form = QFormLayout(self)
         form.addRow("Thème :", self.theme_combo)
         form.addRow("Affichage au démarrage :", self.start_combo)
+        form.addRow("Complétion TAB :", self.tab_combo)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -387,6 +463,9 @@ class SettingsDialog(QDialog):
 
     def selected_start_mode(self) -> str:
         return str(self.start_combo.currentData())
+
+    def selected_tab_mode(self) -> str:
+        return str(self.tab_combo.currentData())
 
 
 class MainWindow(QMainWindow):
@@ -567,14 +646,18 @@ class MainWindow(QMainWindow):
             return
         theme = dlg.selected_theme()
         mode = dlg.selected_start_mode()
+        tab_mode = dlg.selected_tab_mode()
         save_theme(theme)
         save_start_mode(mode)
+        save_tab_mode(tab_mode)
         apply_theme(QApplication.instance(), theme)
         for i in range(self.tabs.count()):
             w = self.tabs.widget(i)
             if isinstance(w, SessionTab):
                 w.terminal.set_theme(theme)
-        self.show_status(f"Thème : {THEMES[theme]['label']} — Affichage : {START_MODES[mode]}")
+        self.show_status(
+            f"Thème : {THEMES[theme]['label']} — Affichage : {START_MODES[mode]} — TAB : {TAB_MODES[tab_mode]}"
+        )
         if theme == previous_theme and mode == previous_mode:
             return
         reply = QMessageBox.question(
