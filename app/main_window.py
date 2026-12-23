@@ -12,8 +12,8 @@ from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSplitter, QTabWidget, QToolBar, QVBoxLayout, QWidget,
-    QDockWidget,
+    QPushButton, QSpinBox, QSplitter, QTabBar, QTabWidget, QToolBar, QToolButton,
+    QVBoxLayout, QWidget, QDockWidget,
 )
 
 from .icons import app_icon
@@ -460,9 +460,21 @@ class MainWindow(QMainWindow):
         tab.status.connect(self.show_status)
         tab.error.connect(self.show_error)
         tab.session_disconnected.connect(self.on_session_disconnected)
-        idx = self.tabs.addTab(tab, title)
+        idx = self._add_session_tab(tab, title)
         self.tabs.setCurrentIndex(idx)
         tab.start_connect(params)
+
+    def _add_session_tab(self, tab: SessionTab, title: str) -> int:
+        idx = self.tabs.addTab(tab, title)
+        btn = QToolButton(self.tabs)
+        btn.setText("✕")
+        btn.setObjectName("tabCloseBtn")
+        btn.setToolTip("Fermer cet onglet")
+        btn.setFixedSize(20, 20)
+        btn.setCursor(Qt.PointingHandCursor)
+        btn.clicked.connect(lambda _checked=False, t=tab: self.close_tab(self.tabs.indexOf(t)))
+        self.tabs.tabBar().setTabButton(idx, QTabBar.RightSide, btn)
+        return idx
 
     def on_session_disconnected(self, tab: SessionTab):
         idx = self.tabs.indexOf(tab)
@@ -475,12 +487,13 @@ class MainWindow(QMainWindow):
             w.terminal.setFocus()
 
     def close_tab(self, idx):
-        if idx < 0:
+        if idx < 0 or idx >= self.tabs.count():
             return
         w = self.tabs.widget(idx)
+        self.tabs.removeTab(idx)
         if isinstance(w, SessionTab):
             w.close_session()
-        self.tabs.removeTab(idx)
+            w.deleteLater()
 
     def show_status(self, text: str):
         self.status_label.setText(text)

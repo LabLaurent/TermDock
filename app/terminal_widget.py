@@ -2,9 +2,9 @@
 
 from PySide6.QtCore import Qt, QRect, QSize, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetrics, QKeyEvent, QPainter, QPalette,
+    QClipboard, QColor, QFont, QFontMetrics, QKeyEvent, QMouseEvent, QPainter, QPalette,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QWidget
 
 from .terminal_emulator import TerminalEmulator, pyte_color_to_qcolor
 from .theme import THEMES, get_saved_theme
@@ -33,6 +33,10 @@ class TerminalWidget(QWidget):
         self.view_offset = 0  # scrollback offset in lines
         self.at_bottom = True
         self._last_size = (0, 0)
+        self._sel_start: tuple[int, int] | None = None
+        self._sel_end: tuple[int, int] | None = None
+        self._selecting = False
+        self._bracketed_paste = False
 
     def set_theme(self, name: str) -> None:
         theme = THEMES.get(name, THEMES["dark"])
@@ -42,6 +46,8 @@ class TerminalWidget(QWidget):
         pal = self.palette()
         pal.setColor(QPalette.Base, QColor(self.bg))
         pal.setColor(QPalette.Text, QColor(self.fg))
+        pal.setColor(QPalette.Highlight, QColor("#264f78" if name != "light" else "#b6d7fa"))
+        pal.setColor(QPalette.HighlightedText, QColor("#ffffff" if name != "light" else "#1f2328"))
         self.setPalette(pal)
         self.update()
 
@@ -58,18 +64,19 @@ class TerminalWidget(QWidget):
             self._last_size = (cols, rows)
             self.emulator.resize(cols, rows)
             self.view_offset = 0
+            self._clear_selection()
             self.resized.emit(cols, rows)
             self.update()
 
     # ----- feed / scroll ------------------------------------------------
     def feed(self, data: bytes) -> None:
-        before_cursor = self.emulator.screen.cursor.y
+        if b"\x1b[?2004h" in data:
+            self._bracketed_paste = True
+        elif b"\x1b[?2004l" in data:
+            self._bracketed_paste = False
         self.emulator.feed(data)
         if self.at_bottom:
             self.view_offset = 0
-        else:
-            # keep visual position stable when output arrives while scrolled up
-            pass
         self.update()
 
     def wheelEvent(self, event) -> None:
@@ -78,11 +85,85 @@ class TerminalWidget(QWidget):
         max_offset = len(self.emulator.screen.history.top)
         self.view_offset = max(0, min(max_offset, self.view_offset - lines))
         self.at_bottom = self.view_offset == 0
+        self.update()
         event.accept()
 
     def scroll_to_bottom(self) -> None:
         self.view_offset = 0
         self.at_bottom = True
+        self.update()
+
+    # ----- display lines / selection ------------------------------------
+    def _display_lines(self) -> list:
+        screen = self.emulator.screen
+        rows = self.emulator.rows
+        hist = list(screen.history.top)
+        lines = []
+        if self.view_offset:
+            start = max(0, len(hist) - self.view_offset)
+            lines.extend(hist[start:])
+        for y in range(rows):
+            lines.append(screen.buffer[y])
+        return lines
+
+    def _visible_window(self, total: int) -> int:
+        visible = (self.height() // self.char_h) + 1
+        return max(0, total - visible)
+
+    def _cell_at(self, pos) -> tuple[int, int]:
+        lines = self._display_lines()
+        start_line = self._visible_window(len(lines))
+        row = max(0, int(pos.y() // self.char_h))
+        col = max(0, int(pos.x() // self.char_w))
+        line_idx = min(start_line + row, len(lines) - 1)
+        col = min(col, max(0, len(lines[line_idx])))
+        return (line_idx, col)
+
+    def _selection_range(self):
+        if self._sel_start is None or self._sel_end is None:
+            return None
+        a, b = sorted((self._sel_start, self._sel_end))
+        return (a[0], a[1], b[0], b[1])
+
+    def selected_text(self) -> str:
+        rng = self._selection_range()
+        if rng is None:
+            return ""
+        l1, c1, l2, c2 = rng
+        if (l1, c1) == (l2, c2):
+            return ""
+        lines = self._display_lines()
+        out = []
+        for li in range(l1, min(l2, len(lines) - 1) + 1):
+            line = lines[li]
+            a = c1 if li == l1 else 0
+            b = (c2 + 1) if li == l2 else len(line)
+            out.append("".join(line[i].data for i in range(a, min(b, len(line)))).rstrip())
+        return "\n".join(out).strip("\n")
+
+    def _clear_selection(self) -> None:
+        self._sel_start = None
+        self._sel_end = None
+        self._selecting = False
+
+    def copy_selection(self) -> bool:
+        text = self.selected_text()
+        if not text:
+            return False
+        QApplication.clipboard().setText(text, QClipboard.Clipboard)
+        return True
+
+    def paste(self) -> None:
+        text = QApplication.clipboard().text(QClipboard.Clipboard)
+        if not text:
+            return
+        data = text.replace("\r\n", "\n").encode("utf-8")
+        if self._bracketed_paste:
+            data = b"\x1b[200~" + data + b"\x1b[201~"
+        self.data_sent.emit(data)
+        self.at_bottom = True
+        self.view_offset = 0
+        self._clear_selection()
         self.update()
 
     # ----- input --------------------------------------------------------
@@ -93,6 +174,26 @@ class TerminalWidget(QWidget):
         ctrl = bool(mods & Qt.ControlModifier)
         alt = bool(mods & Qt.AltModifier)
         shift = bool(mods & Qt.ShiftModifier)
+
+        # Copy / paste shortcuts (Windows + classic terminal conventions)
+        if ctrl and key == Qt.Key_C and not shift:
+            if self.copy_selection():
+                self._clear_selection()
+                self.update()
+                event.accept()
+                return
+            # no selection: Ctrl+C sends SIGINT (handled below)
+        elif (ctrl and shift and key == Qt.Key_C) or (ctrl and key == Qt.Key_Insert):
+            if self.copy_selection():
+                self.update()
+            event.accept()
+            return
+        elif (ctrl and key == Qt.Key_V) or (ctrl and shift and key == Qt.Key_V) or (
+            shift and key == Qt.Key_Insert
+        ):
+            self.paste()
+            event.accept()
+            return
 
         data: bytes = b""
         if key == Qt.Key_Return or key == Qt.Key_Enter:
@@ -139,11 +240,49 @@ class TerminalWidget(QWidget):
             self.data_sent.emit(data)
             self.at_bottom = True
             self.view_offset = 0
+            self._clear_selection()
         event.accept()
 
-    def mousePressEvent(self, event) -> None:
+    def mousePressEvent(self, event: QMouseEvent) -> None:
         self.setFocus()
-        super().mousePressEvent(event)
+        button = event.button()
+        if button == Qt.LeftButton:
+            self._sel_start = self._cell_at(event.position())
+            self._sel_end = self._sel_start
+            self._selecting = True
+            self.update()
+        elif button == Qt.MiddleButton:
+            self.paste()
+        elif button == Qt.RightButton:
+            self._show_context_menu(event.globalPosition())
+        event.accept()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._selecting and (event.buttons() & Qt.LeftButton):
+            self._sel_end = self._cell_at(event.position())
+            self.update()
+        event.accept()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._selecting and event.button() == Qt.LeftButton:
+            self._sel_end = self._cell_at(event.position())
+            self._selecting = False
+            self.update()
+        event.accept()
+
+    def _show_context_menu(self, global_pos) -> None:
+        menu = QMenu(self)
+        copy_act = menu.addAction("Copier")
+        copy_act.setEnabled(bool(self.selected_text()))
+        paste_act = menu.addAction("Coller")
+        paste_act.setEnabled(bool(QApplication.clipboard().text(QClipboard.Clipboard)))
+        chosen = menu.exec(global_pos)
+        if chosen == copy_act:
+            self.copy_selection()
+            self._clear_selection()
+            self.update()
+        elif chosen == paste_act:
+            self.paste()
 
     # ----- drawing ------------------------------------------------------
     def paintEvent(self, event) -> None:
@@ -155,26 +294,15 @@ class TerminalWidget(QWidget):
         rows = self.emulator.rows
         cols = self.emulator.cols
 
-        # Build visible lines: history (scrolled) + current screen
-        display_lines = []
-        hist = list(screen.history.top)
-        if self.view_offset:
-            start = max(0, len(hist) - self.view_offset)
-            for line in hist[start:]:
-                display_lines.append(line)
-            # when scrolled up, still show current screen below history
-            for y in range(rows):
-                display_lines.append(screen.buffer[y])
-        else:
-            for y in range(rows):
-                display_lines.append(screen.buffer[y])
-
-        visible = (self.height() // self.char_h) + 1
-        start_line = max(0, len(display_lines) - visible)
-        lines = display_lines[start_line:start_line + visible]
+        display_lines = self._display_lines()
+        start_line = self._visible_window(len(display_lines))
+        lines = display_lines[start_line:]
+        rng = self._selection_range()
+        pal = self.palette()
 
         for row, line in enumerate(lines):
             y = row * self.char_h
+            line_idx = start_line + row
             for col in range(min(cols, len(line))):
                 char = line[col]
                 fg = pyte_color_to_qcolor(char.fg, self.fg, self.ansi)
@@ -185,11 +313,15 @@ class TerminalWidget(QWidget):
                     fg = QColor(self.ansi.get("brightwhite", "#ffffff"))
                 if char.reverse:
                     fg, bg = bg, fg
+                rect = QRect(col * self.char_w, y, self.char_w, self.char_h)
+                if rng and rng[0] <= line_idx <= rng[2]:
+                    if (line_idx > rng[0] or col >= rng[1]) and (line_idx < rng[2] or col <= rng[3]):
+                        bg = pal.color(QPalette.Highlight)
+                        fg = pal.color(QPalette.HighlightedText)
                 if char.underscore:
                     painter.setPen(fg)
                     painter.drawLine(col * self.char_w, y + self.char_h - 2,
                                      (col + 1) * self.char_w, y + self.char_h - 2)
-                rect = QRect(col * self.char_w, y, self.char_w, self.char_h)
                 if bg != bg_color:
                     painter.fillRect(rect, bg)
                 painter.setPen(fg)
@@ -198,7 +330,7 @@ class TerminalWidget(QWidget):
                     painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, text)
 
         # cursor (only when at bottom)
-        if self.view_offset == 0 and self.hasFocus():
+        if self.view_offset == 0 and self.hasFocus() and not rng:
             cy = screen.cursor.y
             cx = screen.cursor.x
             if 0 <= cy < rows and 0 <= cx < cols:
@@ -209,5 +341,3 @@ class TerminalWidget(QWidget):
                 if ch:
                     painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, ch)
         painter.end()
-
-

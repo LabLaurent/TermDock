@@ -42,6 +42,9 @@ THEMES = {
             QToolBar QToolButton:hover { background: #36404d; }
             QTabBar::tab { background: #252b34; color: #9aa4b2; padding: 6px 14px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
             QTabBar::tab:selected { background: #1e2229; color: #e6edf3; font-weight: bold; }
+            QTabBar::close-button { subcontrol-position: right center; margin-right: 3px; }
+            QToolButton#tabCloseBtn { background: transparent; border: 0; border-radius: 4px; color: #9aa4b2; font-size: 11px; }
+            QToolButton#tabCloseBtn:hover { background: #c94242; color: #ffffff; }
             QPushButton { background: #2b313b; border: 1px solid #3d4754; border-radius: 4px; padding: 4px 10px; }
             QPushButton:hover { background: #36404d; }
             QPushButton:pressed { background: #222830; }
@@ -91,6 +94,9 @@ THEMES = {
             QToolBar QToolButton:hover { background: #d8dee4; }
             QTabBar::tab { background: #eaecef; color: #57606a; padding: 6px 14px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
             QTabBar::tab:selected { background: #f3f4f6; color: #1f2328; font-weight: bold; }
+            QTabBar::close-button { subcontrol-position: right center; margin-right: 3px; }
+            QToolButton#tabCloseBtn { background: transparent; border: 0; border-radius: 4px; color: #57606a; font-size: 11px; }
+            QToolButton#tabCloseBtn:hover { background: #cf222e; color: #ffffff; }
             QPushButton { background: #ffffff; border: 1px solid #d0d7de; border-radius: 4px; padding: 4px 10px; }
             QPushButton:hover { background: #f3f4f6; }
             QPushButton:pressed { background: #eaecef; }

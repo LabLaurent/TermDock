@@ -3,6 +3,13 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [0.1.6] - 2026-12-23
+### Ajouté
+- Copier/coller dans le terminal SSH : sélection à la souris (clic-glissé), `Ctrl+C` / `Ctrl+Maj+C` / `Ctrl+Insert` pour copier, `Ctrl+V` / `Ctrl+Maj+V` / `Maj+Insert` / clic molette pour coller, menu clic droit Copier/Coller, et prise en charge du « bracketed paste ».
+
+### Corrigé
+- Bouton de fermeture des onglets : bouton « ✕ » explicite et fiable à droite de chaque onglet (fermeture de n'importe quel onglet, libération des ressources).
+
 ## [0.1.5] - 2026-12-23
 ### Ajouté
 - Icône de l'application (`assets/termdock.ico`) intégrée à l'exe portable et à la fenêtre/barre des tâches.
