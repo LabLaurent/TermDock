@@ -1,13 +1,14 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import os
+import stat as stat_mod
 from pathlib import PurePosixPath
 
 import paramiko
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QInputDialog,
+    QAbstractItemView, QFileDialog, QFileIconProvider, QHBoxLayout, QHeaderView, QInputDialog,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -22,12 +23,13 @@ class SftpPanel(QWidget):
         self.sftp: paramiko.SFTPClient | None = None
         self.path = "."
         self._history: list[str] = []
+        self._icons = QFileIconProvider()
 
         self.path_edit = QLineEdit(".")
         self.path_edit.returnPressed.connect(lambda: self.navigate(self.path_edit.text()))
-        self.up_btn = QPushButton("↑ Parent")
+        self.up_btn = QPushButton("\u2b06 Parent")
         self.up_btn.clicked.connect(self.go_parent)
-        self.refresh_btn = QPushButton("↻")
+        self.refresh_btn = QPushButton("\u21bb")
         self.refresh_btn.clicked.connect(self.refresh)
 
         top = QHBoxLayout()
@@ -38,7 +40,7 @@ class SftpPanel(QWidget):
 
         self.tree = QTreeWidget()
         self.tree.setColumnCount(4)
-        self.tree.setHeaderLabels(["Nom", "Taille", "Type", "Modifié"])
+        self.tree.setHeaderLabels(["Nom", "Taille", "Type", "Modifi?"])
         self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -46,17 +48,17 @@ class SftpPanel(QWidget):
         self.tree.doubleClicked.connect(self.on_double_click)
         self.tree.setContextMenuPolicy(Qt.ActionsContextMenu)
 
-        self.download_action = QAction("Télécharger", self)
+        self.download_action = QAction("T?l?charger", self)
         self.download_action.triggered.connect(self.download_selected)
-        self.upload_action = QAction("Envoyer un fichier…", self)
+        self.upload_action = QAction("Envoyer un fichier?", self)
         self.upload_action.triggered.connect(self.upload_file)
-        self.upload_dir_action = QAction("Envoyer un dossier…", self)
+        self.upload_dir_action = QAction("Envoyer un dossier?", self)
         self.upload_dir_action.triggered.connect(self.upload_directory)
-        self.rename_action = QAction("Renommer…", self)
+        self.rename_action = QAction("Renommer?", self)
         self.rename_action.triggered.connect(self.rename_selected)
         self.delete_action = QAction("Supprimer", self)
         self.delete_action.triggered.connect(self.delete_selected)
-        self.newdir_action = QAction("Nouveau dossier…", self)
+        self.newdir_action = QAction("Nouveau dossier?", self)
         self.newdir_action.triggered.connect(self.new_directory)
 
         for a in (
@@ -67,8 +69,8 @@ class SftpPanel(QWidget):
 
         bottom = QHBoxLayout()
         for text, slot in (
-            ("Télécharger", self.download_selected),
-            ("Envoyer…", self.upload_file),
+            ("T?l?charger", self.download_selected),
+            ("Envoyer?", self.upload_file),
             ("Nouveau dossier", self.new_directory),
             ("Renommer", self.rename_selected),
             ("Supprimer", self.delete_selected),
@@ -102,7 +104,7 @@ class SftpPanel(QWidget):
             self.sftp.listdir_attr(new_path)
         except Exception as exc:
             if not quiet:
-                self.error.emit(f"Impossible d'ouvrir « {path} »: {exc}")
+                self.error.emit(f"Impossible d'ouvrir ? {path} ? : {exc}")
             return
         if new_path != self.path:
             self._history.append(self.path)
@@ -126,25 +128,29 @@ class SftpPanel(QWidget):
         except Exception as exc:
             self.error.emit(f"Lecture de {self.path}: {exc}")
             return
+        import datetime
         for attr in entries:
             name = attr.filename
-            if attr.st_mode is not None and __import__("stat").S_ISDIR(attr.st_mode):
+            mode = attr.st_mode
+            is_dir = mode is not None and stat_mod.S_ISDIR(mode)
+            is_link = mode is not None and stat_mod.S_ISLNK(mode)
+            if is_dir:
                 kind = "Dossier"
                 size = ""
-                icon = 0
-            else:
-                kind = "Fichier"
+            elif is_link:
+                kind = "Lien"
                 size = self._human_size(attr.st_size or 0)
-                icon = 1
-            import datetime
+            else:
+                kind = self._file_kind(name)
+                size = self._human_size(attr.st_size or 0)
             date = ""
             if attr.st_mtime:
                 date = datetime.datetime.fromtimestamp(attr.st_mtime).strftime("%Y-%m-%d %H:%M")
             item = QTreeWidgetItem([name, size, kind, date])
             item.setData(0, Qt.UserRole, name)
-            item.setIcon(0, QIcon())
+            item.setIcon(0, self._icon_for(name, is_dir, is_link))
             self.tree.addTopLevelItem(item)
-        self.status.emit(f"{len(entries)} élément(s) dans {self.path}")
+        self.status.emit(f"{len(entries)} ?l?ment(s) dans {self.path}")
 
     @staticmethod
     def _human_size(n: int) -> str:
@@ -153,6 +159,37 @@ class SftpPanel(QWidget):
                 return f"{n:.0f} {unit}" if unit == "o" else f"{n:.1f} {unit}"
             n /= 1024
         return f"{n:.1f} Po"
+
+    @staticmethod
+    def _file_kind(name: str) -> str:
+        ext = PurePosixPath(name).suffix.lower().lstrip(".")
+        if not ext:
+            return "Fichier"
+        kinds = {
+            "py": "Python", "pyw": "Python", "js": "JavaScript", "ts": "TypeScript",
+            "json": "JSON", "yml": "YAML", "yaml": "YAML", "xml": "XML", "html": "HTML",
+            "htm": "HTML", "css": "CSS", "md": "Markdown", "txt": "Texte", "log": "Log",
+            "conf": "Config", "cfg": "Config", "ini": "Config", "toml": "TOML",
+            "sh": "Script shell", "bash": "Script shell", "ps1": "PowerShell", "bat": "Batch",
+            "sql": "SQL", "csv": "CSV",
+            "png": "Image", "jpg": "Image", "jpeg": "Image", "gif": "Image", "svg": "Image",
+            "webp": "Image", "ico": "Image", "bmp": "Image",
+            "pdf": "PDF", "zip": "Archive", "tar": "Archive", "gz": "Archive",
+            "7z": "Archive", "rar": "Archive", "xz": "Archive",
+            "mp3": "Audio", "wav": "Audio", "ogg": "Audio", "flac": "Audio",
+            "mp4": "Vid?o", "mkv": "Vid?o", "avi": "Vid?o", "mov": "Vid?o",
+            "exe": "Ex?cutable", "dll": "Biblioth?que", "so": "Biblioth?que",
+            "pem": "Certificat", "crt": "Certificat", "key": "Cl?", "pub": "Cl? publique",
+            "service": "Service", "env": "Config",
+        }
+        return kinds.get(ext, f"Fichier {ext.upper()}")
+
+    def _icon_for(self, name: str, is_dir: bool, is_link: bool = False):
+        from PySide6.QtCore import QFileInfo
+        if is_dir:
+            return self._icons.icon(QFileIconProvider.Folder)
+        # QFileIconProvider uses the extension to pick an icon (no real file needed)
+        return self._icons.icon(QFileInfo(name))
 
     def on_double_click(self, index) -> None:
         item = self.tree.itemFromIndex(index)
@@ -172,7 +209,7 @@ class SftpPanel(QWidget):
             return
         names = self.selected_names()
         if not names:
-            self.error.emit("Sélectionnez au moins un élément.")
+            self.error.emit("S?lectionnez au moins un ?l?ment.")
             return
         local_dir = QFileDialog.getExistingDirectory(self, "Dossier de destination")
         if not local_dir:
@@ -190,14 +227,14 @@ class SftpPanel(QWidget):
                 return
         try:
             self.sftp.get(remote, local_path)
-            self.status.emit(f"Téléchargé: {name}")
+            self.status.emit(f"T?l?charg? : {name}")
         except Exception as exc:
-            self.error.emit(f"Échec du téléchargement de {name}: {exc}")
+            self.error.emit(f"?chec du t?l?chargement de {name} : {exc}")
 
     def upload_file(self) -> None:
         if self.sftp is None:
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Fichier à envoyer")
+        path, _ = QFileDialog.getOpenFileName(self, "Fichier ? envoyer")
         if not path:
             return
         self._upload_path(path)
@@ -205,7 +242,7 @@ class SftpPanel(QWidget):
     def upload_directory(self) -> None:
         if self.sftp is None:
             return
-        path = QFileDialog.getExistingDirectory(self, "Dossier à envoyer")
+        path = QFileDialog.getExistingDirectory(self, "Dossier ? envoyer")
         if not path:
             return
         self._upload_path(path)
@@ -225,10 +262,10 @@ class SftpPanel(QWidget):
                         self.sftp.put(os.path.join(root, f), str(PurePosixPath(target) / f))
             else:
                 self.sftp.put(local_path, remote)
-            self.status.emit(f"Envoyé: {name}")
+            self.status.emit(f"Envoy? : {name}")
             self.refresh()
         except Exception as exc:
-            self.error.emit(f"Échec de l'envoi: {exc}")
+            self.error.emit(f"?chec de l'envoi : {exc}")
 
     def _mkdirs(self, path: str) -> None:
         assert self.sftp is not None
@@ -253,16 +290,16 @@ class SftpPanel(QWidget):
             try:
                 self.sftp.mkdir(str(PurePosixPath(self.path) / name))
                 self.refresh()
-                self.status.emit(f"Dossier créé: {name}")
+                self.status.emit(f"Dossier cr?? : {name}")
             except Exception as exc:
-                self.error.emit(f"Échec de la création: {exc}")
+                self.error.emit(f"?chec de la cr?ation : {exc}")
 
     def rename_selected(self) -> None:
         if self.sftp is None:
             return
         names = self.selected_names()
         if len(names) != 1:
-            self.error.emit("Sélectionnez un seul élément à renommer.")
+            self.error.emit("S?lectionnez un seul ?l?ment ? renommer.")
             return
         old = names[0]
         new, ok = QInputDialog.getText(self, "Renommer", "Nouveau nom:", text=old)
@@ -274,20 +311,20 @@ class SftpPanel(QWidget):
                 str(PurePosixPath(self.path) / new),
             )
             self.refresh()
-            self.status.emit(f"Renommé: {old} → {new}")
+            self.status.emit(f"Renomm? : {old} ? {new}")
         except Exception as exc:
-            self.error.emit(f"Échec du renommage: {exc}")
+            self.error.emit(f"?chec du renommage : {exc}")
 
     def delete_selected(self) -> None:
         if self.sftp is None:
             return
         names = self.selected_names()
         if not names:
-            self.error.emit("Sélectionnez au moins un élément.")
+            self.error.emit("S?lectionnez au moins un ?l?ment.")
             return
         reply = QMessageBox.question(
             self, "Supprimer",
-            f"Supprimer {len(names)} élément(s) sur le serveur ?",
+            f"Supprimer {len(names)} ?l?ment(s) sur le serveur ?",
             QMessageBox.Yes | QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -296,24 +333,21 @@ class SftpPanel(QWidget):
             remote = str(PurePosixPath(self.path) / name)
             try:
                 attr = self.sftp.stat(remote)
-                import stat
-                if __import__("stat").S_ISDIR(attr.st_mode):
+                if stat_mod.S_ISDIR(attr.st_mode):
                     self._rmtree(remote)
                 else:
                     self.sftp.remove(remote)
-                self.status.emit(f"Supprimé: {name}")
+                self.status.emit(f"Supprim? : {name}")
             except Exception as exc:
-                self.error.emit(f"Échec de la suppression de {name}: {exc}")
+                self.error.emit(f"?chec de la suppression de {name} : {exc}")
         self.refresh()
 
     def _rmtree(self, path: str) -> None:
         assert self.sftp is not None
         for attr in self.sftp.listdir_attr(path):
             child = str(PurePosixPath(path) / attr.filename)
-            import stat
-            if __import__("stat").S_ISDIR(attr.st_mode):
+            if stat_mod.S_ISDIR(attr.st_mode):
                 self._rmtree(child)
             else:
                 self.sftp.remove(child)
         self.sftp.rmdir(path)
-

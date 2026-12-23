@@ -30,8 +30,18 @@ class ConnectDialog(QDialog):
         self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(s.get("port", 22)))
         self.user = QLineEdit(s.get("username", ""))
         self.password = QLineEdit(s.get("password", "")); self.password.setEchoMode(QLineEdit.Password)
+        self.show_pass_btn = QPushButton("\N{EYE}")
+        self.show_pass_btn.setCheckable(True)
+        self.show_pass_btn.setFixedWidth(32)
+        self.show_pass_btn.setToolTip("Afficher le mot de passe")
+        self.show_pass_btn.setFocusPolicy(Qt.NoFocus)
+        self.show_pass_btn.toggled.connect(self._toggle_password_visibility)
+        pass_row = QHBoxLayout(); pass_row.setContentsMargins(0, 0, 0, 0)
+        pass_row.addWidget(self.password); pass_row.addWidget(self.show_pass_btn)
+        pass_wrap = QWidget(); pass_wrap.setLayout(pass_row)
+
         self.keyfile = QLineEdit(s.get("keyfile", ""))
-        self.key_btn = QPushButton("…"); self.key_btn.setMaximumWidth(32)
+        self.key_btn = QPushButton("\N{HORIZONTAL ELLIPSIS}"); self.key_btn.setFixedWidth(32)
         self.key_btn.clicked.connect(self.pick_key)
         key_row = QHBoxLayout(); key_row.setContentsMargins(0, 0, 0, 0)
         key_row.addWidget(self.keyfile); key_row.addWidget(self.key_btn)
@@ -39,11 +49,11 @@ class ConnectDialog(QDialog):
         self.term = QComboBox(); self.term.addItems(["xterm-256color", "xterm", "vt100", "linux", "screen"])
 
         form = QFormLayout(self)
-        form.addRow("Hôte:", self.host)
+        form.addRow("H\u00f4te:", self.host)
         form.addRow("Port:", self.port)
         form.addRow("Utilisateur:", self.user)
-        form.addRow("Mot de passe:", self.password)
-        form.addRow("Clé privée:", key_wrap)
+        form.addRow("Mot de passe:", pass_wrap)
+        form.addRow("Cl\u00e9 priv\u00e9e:", key_wrap)
         form.addRow("Type de terminal:", self.term)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._on_accept); buttons.rejected.connect(self.reject)
@@ -53,7 +63,7 @@ class ConnectDialog(QDialog):
 
     def _on_accept(self):
         if not self.host.text().strip():
-            QMessageBox.warning(self, "Connexion", "L'hôte est requis.")
+            QMessageBox.warning(self, "Connexion", "L'h\u00f4te est requis.")
             return
         if not self.user.text().strip():
             QMessageBox.warning(self, "Connexion", "L'utilisateur est requis.")
@@ -61,9 +71,13 @@ class ConnectDialog(QDialog):
         self.accept()
 
     def pick_key(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Clé privée")
+        path, _ = QFileDialog.getOpenFileName(self, "Cl\u00e9 priv\u00e9e")
         if path:
             self.keyfile.setText(path)
+
+    def _toggle_password_visibility(self, checked: bool) -> None:
+        self.password.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+        self.show_pass_btn.setToolTip("Masquer le mot de passe" if checked else "Afficher le mot de passe")
 
     def values(self) -> dict:
         return {
@@ -438,17 +452,22 @@ class MainWindow(QMainWindow):
         try:
             info = check_for_update()
         except Exception as exc:
-            QMessageBox.warning(
-                self,
-                "Mises à jour",
-                f"Impossible de vérifier les mises à jour.\n\n{exc}\n\nDépôt : https://github.com/{GITHUB_REPO}/releases",
-            )
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Warning)
+            box.setWindowTitle("Mises \u00e0 jour")
+            box.setText("Impossible de v\u00e9rifier les mises \u00e0 jour.")
+            box.setInformativeText(str(exc))
+            open_btn = box.addButton("Ouvrir les releases", QMessageBox.ActionRole)
+            box.addButton(QMessageBox.Close)
+            box.exec()
+            if box.clickedButton() == open_btn:
+                webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases")
             return
         if info.has_update:
             reply = QMessageBox.question(
                 self,
-                "Mise à jour disponible",
-                f"Une nouvelle version est disponible.\n\nVersion actuelle : {info.current}\nDernière version : {info.latest}\n\nOuvrir la page de téléchargement ?",
+                "Mise \u00e0 jour disponible",
+                f"Une nouvelle version est disponible.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {info.latest}\n\nOuvrir la page de t\u00e9l\u00e9chargement ?",
                 QMessageBox.Yes | QMessageBox.No,
             )
             if reply == QMessageBox.Yes:
@@ -457,8 +476,8 @@ class MainWindow(QMainWindow):
             latest = info.latest or info.current
             QMessageBox.information(
                 self,
-                "Mises à jour",
-                f"Vous utilisez la dernière version.\n\nVersion actuelle : {info.current}\nDernière version : {latest}",
+                "Mises \u00e0 jour",
+                f"Vous utilisez la derni\u00e8re version.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {latest}",
             )
 
     def closeEvent(self, event: QCloseEvent):
@@ -471,13 +490,22 @@ class MainWindow(QMainWindow):
 
 def main():
     import sys
+    from PySide6.QtGui import QFont
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName("TermDock")
     app.setStyle("Fusion")
+    font = QFont(app.font())
+    if font.pointSize() > 0:
+        font.setPointSize(font.pointSize() + 1)
+    else:
+        font.setPointSize(10)
+    app.setFont(font)
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
+
+
 
 
 

@@ -26,7 +26,7 @@ class TerminalWidget(QWidget):
         pal.setColor(QPalette.Text, QColor(FG))
         self.setPalette(pal)
 
-        self.font = QFont("Consolas", 10)
+        self.font = QFont("Consolas", 11)
         self.font.setStyleHint(QFont.Monospace)
         self.setFont(self.font)
         self.fm = QFontMetrics(self.font)

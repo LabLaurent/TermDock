@@ -2,6 +2,7 @@
 
 import json
 import urllib.request
+import urllib.error
 from dataclasses import dataclass
 
 from .version import __version__, GITHUB_REPO
@@ -33,11 +34,21 @@ def check_for_update(repo: str = GITHUB_REPO, timeout: float = 6.0) -> UpdateInf
         url,
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": f"ssh-sftp-client/{__version__}",
+            "User-Agent": f"TermDock/{__version__}",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # GitHub returns 404 for private repos without auth, or when no release exists.
+        if exc.code == 404:
+            raise RuntimeError(
+                "Release introuvable (HTTP 404). "
+                "Si le dépôt est privé, la vérification automatique ne peut pas y accéder sans authentification. "
+                "Ouvrez la page des releases pour vérifier manuellement."
+            ) from exc
+        raise
     latest = str(data.get("tag_name") or data.get("name") or "").strip()
     html_url = str(data.get("html_url") or f"https://github.com/{repo}/releases")
     has_update = bool(latest) and _parse_version(latest) > _parse_version(__version__)

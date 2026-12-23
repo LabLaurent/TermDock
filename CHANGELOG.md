@@ -3,6 +3,15 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [0.1.3] - 2026-12-23
+### Ajout?
+- Bouton ? ?il ? pour afficher/masquer le mot de passe dans la fen?tre de connexion.
+- Ic?nes par type (dossier/fichier/extension) dans le panneau SFTP.
+
+### Modifi?
+- Police l?g?rement agrandie (UI et terminal).
+- V?rification des mises ? jour : message explicite si la release est inaccessible (d?p?t priv? / 404) avec bouton pour ouvrir les releases.
+
 ## [0.1.2] - 2026-12-23
 ### Modifié
 - Renommage du projet en **TermDock** (nom de l'app, fenêtre, binaire/ZIP portable, dépôt GitHub).
