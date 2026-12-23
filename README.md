@@ -1,6 +1,6 @@
-﻿# Client SSH / SFTP Desktop
+﻿# TermDock
 
-Application desktop (PySide6) réunissant :
+Client desktop SSH + SFTP (PySide6) réunissant :
 
 - un **terminal SSH interactif** avec coloration ANSI/256 couleurs (pyte),
 - un **navigateur SFTP** intégré (listing, navigation, upload/download, renommage, suppression,
@@ -29,7 +29,7 @@ convention détaillée sur Wikipedia : https://fr.wikipedia.org/wiki/Version_d%2
 
 - Version courante : définie dans `app/version.py` (`__version__`).
 - Historique : `CHANGELOG.md`.
-- Tag git : `vX.Y.Z` (ex. `v0.1.1`).
+- Tag git : `vX.Y.Z` (ex. `v0.1.2`).
 
 ### Publier une nouvelle version
 1. Mettre à jour `app/version.py` (`__version__`).
@@ -48,8 +48,8 @@ convention détaillée sur Wikipedia : https://fr.wikipedia.org/wiki/Version_d%2
 ```powershell
 .\build_portable.ps1
 ```
-Produit un ZIP portable : `dist/SSH-SFTP-Client-portable-win64-vX.Y.Z.zip` contenant
-`SSH-SFTP-Client.exe` (mode `--onedir` PyInstaller, sans installation).
+Produit un ZIP portable : `dist/TermDock-portable-win64-vX.Y.Z.zip` contenant
+`TermDock.exe` (mode `--onedir` PyInstaller, sans installation).
 
 ### Release automatique (GitHub Actions)
 Le workflow `.github/workflows/release-portable.yml` build le portable Windows et l’attache
@@ -57,7 +57,7 @@ Le workflow `.github/workflows/release-portable.yml` build le portable Windows e
 
 ### Mise à jour
 - L’appli affiche sa version en bas à droite et propose **Aide → Vérifier les mises à jour**.
-- La vérification consulte la dernière release GitHub (`LabLaurent/ssh-sftp-client`) et propose
+- La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`) et propose
   d’ouvrir la page de téléchargement si une version plus récente existe.
 - Mise à jour portable : télécharger le nouveau ZIP, puis remplacer le dossier de l’app.
 

@@ -12,11 +12,12 @@ if (-not (Test-Path $py)) { $py = "py" }
 if (Test-Path "build") { Remove-Item -Recurse -Force "build" }
 if (Test-Path "dist") { Remove-Item -Recurse -Force "dist" }
 
-& $py -m PyInstaller --noconfirm --clean --noconsole --onedir --name "SSH-SFTP-Client" --collect-all pyte main.py
+& $py -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --collect-all pyte main.py
 
 $version = & $py -c "from app.version import __version__; print(__version__)"
 $version = $version.Trim()
-$zip = Join-Path $root ("dist\\SSH-SFTP-Client-portable-win64-v$version.zip")
+$zip = Join-Path $root ("dist\\TermDock-portable-win64-v$version.zip")
 if (Test-Path $zip) { Remove-Item -Force $zip }
-Compress-Archive -Path (Join-Path $root "dist\\SSH-SFTP-Client\\*") -DestinationPath $zip -Force
+Compress-Archive -Path (Join-Path $root "dist\\TermDock\\*") -DestinationPath $zip -Force
 Write-Host "Built: $zip"
+

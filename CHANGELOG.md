@@ -3,6 +3,10 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [0.1.2] - 2026-12-23
+### Modifié
+- Renommage du projet en **TermDock** (nom de l'app, fenêtre, binaire/ZIP portable, dépôt GitHub).
+
 ## [0.1.1] - 2026-12-22
 ### Ajouté
 - Packaging portable Windows (.exe via PyInstaller) + script `build_portable.ps1`.

@@ -341,7 +341,7 @@ class SessionTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("SSH Client — Terminal + SFTP")
+        self.setWindowTitle("TermDock — SSH + SFTP")
         self.resize(1280, 760)
         self._settings = {"host": "", "port": 22, "username": "", "password": "", "keyfile": ""}
 
@@ -473,11 +473,12 @@ def main():
     import sys
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
-    app.setApplicationName("SSH Client SFTP")
+    app.setApplicationName("TermDock")
     app.setStyle("Fusion")
     win = MainWindow()
     win.show()
     sys.exit(app.exec())
+
 
 
 

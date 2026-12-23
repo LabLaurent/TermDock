@@ -31,18 +31,18 @@ jobs:
       - name: Build portable exe
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --noconsole --onedir --name "SSH-SFTP-Client" --collect-all pyte main.py
+          python -m PyInstaller --noconfirm --clean --noconsole --onedir --name "TermDock" --collect-all pyte main.py
           $version = python -c "from app.version import __version__; print(__version__)"
           $version = $version.Trim()
-          $zip = "dist/SSH-SFTP-Client-portable-win64-v$version.zip"
-          Compress-Archive -Path "dist/SSH-SFTP-Client/*" -DestinationPath $zip -Force
+          $zip = "dist/TermDock-portable-win64-v$version.zip"
+          Compress-Archive -Path "dist/TermDock/*" -DestinationPath $zip -Force
           echo "ZIP_PATH=$zip" >> $env:GITHUB_ENV
           echo "APP_VERSION=$version" >> $env:GITHUB_ENV
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SSH-SFTP-Client-portable-win64
+          name: TermDock-portable-win64
           path: ${{ env.ZIP_PATH }}
 
       - name: Publish GitHub Release
@@ -51,3 +51,4 @@ jobs:
         with:
           files: ${{ env.ZIP_PATH }}
           generate_release_notes: true
+
