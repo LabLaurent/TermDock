@@ -3,41 +3,18 @@
 import pyte
 
 
-def pyte_color_to_qcolor(color, default):
-    """Convert a pyte color to a QColor-compatible hex/name string."""
+def pyte_color_to_qcolor(color, default, ansi=None):
+    """Convert a pyte color to a QColor. `ansi` optionally overrides basic ANSI colors."""
     from PySide6.QtGui import QColor
 
     if color is None or color == "default":
         return QColor(default)
 
-    # Named basic colors
-    named = {
-        "black": "#1e1e1e",
-        "red": "#cd3131",
-        "green": "#0dbc79",
-        "brown": "#e5e510",
-        "blue": "#2472c8",
-        "magenta": "#bc3fbc",
-        "cyan": "#11a8cd",
-        "white": "#e5e5e5",
-        "default": default,
-    }
+    named = dict(ansi or {})
+    named.setdefault("default", default)
     if isinstance(color, str):
         if color in named:
             return QColor(named[color])
-        # bright colors
-        bright = {
-            "brightblack": "#666666",
-            "brightred": "#f14c4c",
-            "brightgreen": "#23d18b",
-            "brightbrown": "#f5f543",
-            "brightblue": "#3b8eea",
-            "brightmagenta": "#d670d6",
-            "brightcyan": "#29b8db",
-            "brightwhite": "#ffffff",
-        }
-        if color in bright:
-            return QColor(bright[color])
         # hex like "ff00aa" or "#ff00aa"
         h = color.lstrip("#")
         if len(h) == 6:

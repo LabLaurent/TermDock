@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from .ssh_client import SSHSession
 from .terminal_widget import TerminalWidget
 from .sftp_panel import SftpPanel
+from .theme import THEMES, apply_theme, get_saved_theme, save_theme
 from .update import check_for_update
 from .version import __version__, GITHUB_REPO
 
@@ -352,6 +353,28 @@ class SessionTab(QWidget):
             self.worker_thread.wait(2000)
 
 
+class SettingsDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Paramètres")
+        self.resize(320, 140)
+        self.theme_combo = QComboBox()
+        for key, cfg in THEMES.items():
+            self.theme_combo.addItem(cfg["label"], key)
+        current = get_saved_theme()
+        self.theme_combo.setCurrentIndex(self.theme_combo.findData(current))
+
+        form = QFormLayout(self)
+        form.addRow("Thème :", self.theme_combo)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def selected_theme(self) -> str:
+        return str(self.theme_combo.currentData())
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -379,6 +402,9 @@ class MainWindow(QMainWindow):
 
         help_tb = QToolBar("Aide")
         self.addToolBar(help_tb)
+        settings_act = QAction("⚙ Paramètres", self)
+        settings_act.triggered.connect(self.open_settings)
+        help_tb.addAction(settings_act)
         update_act = QAction("Vérifier les mises à jour", self)
         update_act.triggered.connect(self.check_updates)
         help_tb.addAction(update_act)
@@ -480,6 +506,19 @@ class MainWindow(QMainWindow):
                 f"Vous utilisez la derni\u00e8re version.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {latest}",
             )
 
+    def open_settings(self):
+        dlg = SettingsDialog(self)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        theme = dlg.selected_theme()
+        save_theme(theme)
+        apply_theme(self.application(), theme)
+        for i in range(self.tabs.count()):
+            w = self.tabs.widget(i)
+            if isinstance(w, SessionTab):
+                w.terminal.set_theme(theme)
+        self.show_status(f"Thème : {THEMES[theme]['label']}")
+
     def closeEvent(self, event: QCloseEvent):
         for i in range(self.tabs.count()):
             w = self.tabs.widget(i)
@@ -494,7 +533,7 @@ def main():
     from PySide6.QtWidgets import QApplication
     app = QApplication(sys.argv)
     app.setApplicationName("TermDock")
-    app.setStyle("Fusion")
+    apply_theme(app, get_saved_theme())
     font = QFont(app.font())
     if font.pointSize() > 0:
         font.setPointSize(font.pointSize() + 1)

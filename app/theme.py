@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+from PySide6.QtCore import QSettings
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
+
+THEMES = {
+    "dark": {
+        "label": "Sombre",
+        "terminal_bg": "#0d1117",
+        "terminal_fg": "#c9d1d9",
+        "ansi": {
+            "black": "#1e1e1e", "red": "#cd3131", "green": "#0dbc79", "brown": "#e5e510",
+            "blue": "#2472c8", "magenta": "#bc3fbc", "cyan": "#11a8cd", "white": "#e5e5e5",
+            "brightblack": "#666666", "brightred": "#f14c4c", "brightgreen": "#23d18b",
+            "brightbrown": "#f5f543", "brightblue": "#3b8eea", "brightmagenta": "#d670d6",
+            "brightcyan": "#29b8db", "brightwhite": "#ffffff",
+        },
+        "palette": {
+            QPalette.Window: "#1e2229",
+            QPalette.WindowText: "#e6edf3",
+            QPalette.Base: "#161b22",
+            QPalette.AlternateBase: "#1e2229",
+            QPalette.ToolTipBase: "#2b313b",
+            QPalette.ToolTipText: "#e6edf3",
+            QPalette.Text: "#e6edf3",
+            QPalette.Button: "#2b313b",
+            QPalette.ButtonText: "#e6edf3",
+            QPalette.BrightText: "#ffffff",
+            QPalette.Highlight: "#264f78",
+            QPalette.HighlightedText: "#ffffff",
+            QPalette.Disabled: {
+                QPalette.Text: "#7d8590",
+                QPalette.ButtonText: "#7d8590",
+                QPalette.WindowText: "#7d8590",
+            },
+        },
+        "stylesheet": """
+            QWidget { color: #e6edf3; background-color: #1e2229; }
+            QToolBar { background: #252b34; border: 0; padding: 3px; spacing: 4px; }
+            QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
+            QToolBar QToolButton:hover { background: #36404d; }
+            QTabBar::tab { background: #252b34; color: #9aa4b2; padding: 6px 14px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
+            QTabBar::tab:selected { background: #1e2229; color: #e6edf3; font-weight: bold; }
+            QPushButton { background: #2b313b; border: 1px solid #3d4754; border-radius: 4px; padding: 4px 10px; }
+            QPushButton:hover { background: #36404d; }
+            QPushButton:pressed { background: #222830; }
+            QLineEdit, QSpinBox, QComboBox, QPlainTextEdit, QTreeWidget { background: #161b22; border: 1px solid #3d4754; border-radius: 4px; padding: 3px; }
+            QHeaderView::section { background: #252b34; color: #c9d1d9; border: 0; border-bottom: 1px solid #3d4754; padding: 5px; }
+            QDockWidget::title { background: #252b34; }
+            QStatusBar { background: #252b34; }
+            QMenu { background: #252b34; border: 1px solid #3d4754; }
+            QMenu::item { padding: 5px 20px; }
+            QMenu::item:selected { background: #36404d; }
+        """,
+    },
+    "light": {
+        "label": "Clair",
+        "terminal_bg": "#ffffff",
+        "terminal_fg": "#1f2328",
+        "ansi": {
+            "black": "#24292f", "red": "#cf222e", "green": "#1a7f37", "brown": "#9a6700",
+            "blue": "#0969da", "magenta": "#8250df", "cyan": "#1b7c83", "white": "#57606a",
+            "brightblack": "#6e7781", "brightred": "#d1242f", "brightgreen": "#1a7f37",
+            "brightbrown": "#9a6700", "brightblue": "#0969da", "brightmagenta": "#8250df",
+            "brightcyan": "#1b7c83", "brightwhite": "#24292f",
+        },
+        "palette": {
+            QPalette.Window: "#f3f4f6",
+            QPalette.WindowText: "#1f2328",
+            QPalette.Base: "#ffffff",
+            QPalette.AlternateBase: "#f6f8fa",
+            QPalette.ToolTipBase: "#ffffff",
+            QPalette.ToolTipText: "#1f2328",
+            QPalette.Text: "#1f2328",
+            QPalette.Button: "#ffffff",
+            QPalette.ButtonText: "#1f2328",
+            QPalette.BrightText: "#ffffff",
+            QPalette.Highlight: "#0969da",
+            QPalette.HighlightedText: "#ffffff",
+            QPalette.Disabled: {
+                QPalette.Text: "#8c959f",
+                QPalette.ButtonText: "#8c959f",
+                QPalette.WindowText: "#8c959f",
+            },
+        },
+        "stylesheet": """
+            QWidget { color: #1f2328; background-color: #f3f4f6; }
+            QToolBar { background: #eaecef; border: 0; padding: 3px; spacing: 4px; }
+            QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
+            QToolBar QToolButton:hover { background: #d8dee4; }
+            QTabBar::tab { background: #eaecef; color: #57606a; padding: 6px 14px; border-top-left-radius: 4px; border-top-right-radius: 4px; }
+            QTabBar::tab:selected { background: #f3f4f6; color: #1f2328; font-weight: bold; }
+            QPushButton { background: #ffffff; border: 1px solid #d0d7de; border-radius: 4px; padding: 4px 10px; }
+            QPushButton:hover { background: #f3f4f6; }
+            QPushButton:pressed { background: #eaecef; }
+            QLineEdit, QSpinBox, QComboBox, QPlainTextEdit, QTreeWidget { background: #ffffff; border: 1px solid #d0d7de; border-radius: 4px; padding: 3px; }
+            QHeaderView::section { background: #eaecef; color: #1f2328; border: 0; border-bottom: 1px solid #d0d7de; padding: 5px; }
+            QDockWidget::title { background: #eaecef; }
+            QStatusBar { background: #eaecef; }
+            QMenu { background: #ffffff; border: 1px solid #d0d7de; }
+            QMenu::item { padding: 5px 20px; }
+            QMenu::item:selected { background: #ddf4ff; }
+        """,
+    },
+}
+
+
+def get_saved_theme() -> str:
+    value = str(QSettings("TermDock", "TermDock").value("theme", "dark"))
+    return value if value in THEMES else "dark"
+
+
+def save_theme(name: str) -> None:
+    if name in THEMES:
+        QSettings("TermDock", "TermDock").setValue("theme", name)
+
+
+def apply_theme(app: QApplication, name: str) -> None:
+    theme = THEMES.get(name, THEMES["dark"])
+    app.setStyle("Fusion")
+    palette = QPalette()
+    for key, value in theme["palette"].items():
+        if isinstance(value, dict):
+            for group, color in value.items():
+                palette.setColor(group, QColor(color))
+        else:
+            palette.setColor(key, QColor(value))
+    app.setPalette(palette)
+    app.setStyleSheet(theme["stylesheet"])

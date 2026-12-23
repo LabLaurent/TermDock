@@ -3,14 +3,21 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
-## [0.1.3] - 2026-12-23
-### Ajout?
-- Bouton ? ?il ? pour afficher/masquer le mot de passe dans la fen?tre de connexion.
-- Ic?nes par type (dossier/fichier/extension) dans le panneau SFTP.
+## [0.1.4] - 2026-12-23
+### Ajouté
+- Bouton « ⚙ Paramètres » avec choix du thème clair / sombre (interface + terminal, sauvegardé entre les lancements).
 
-### Modifi?
-- Police l?g?rement agrandie (UI et terminal).
-- V?rification des mises ? jour : message explicite si la release est inaccessible (d?p?t priv? / 404) avec bouton pour ouvrir les releases.
+### Corrigé
+- Libellés français du panneau SFTP (dont « Télécharger ») : réparation des caractères accentués corrompus.
+
+## [0.1.3] - 2026-12-23
+### Ajouté
+- Bouton « œil » pour afficher/masquer le mot de passe dans la fenêtre de connexion.
+- Icônes par type (dossier/fichier/extension) dans le panneau SFTP.
+
+### Modifié
+- Police légèrement agrandie (UI et terminal).
+- Vérification des mises à jour : message explicite si la release est inaccessible (dépôt privé / 404) avec bouton pour ouvrir les releases.
 
 ## [0.1.2] - 2026-12-23
 ### Modifié

@@ -7,9 +7,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from .terminal_emulator import TerminalEmulator, pyte_color_to_qcolor
-
-BG = "#0d1117"
-FG = "#c9d1d9"
+from .theme import THEMES, get_saved_theme
 
 
 class TerminalWidget(QWidget):
@@ -21,10 +19,8 @@ class TerminalWidget(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setCursor(Qt.IBeamCursor)
         self.setAutoFillBackground(True)
-        pal = self.palette()
-        pal.setColor(QPalette.Base, QColor(BG))
-        pal.setColor(QPalette.Text, QColor(FG))
-        self.setPalette(pal)
+
+        self.set_theme(get_saved_theme())
 
         self.font = QFont("Consolas", 11)
         self.font.setStyleHint(QFont.Monospace)
@@ -37,6 +33,17 @@ class TerminalWidget(QWidget):
         self.view_offset = 0  # scrollback offset in lines
         self.at_bottom = True
         self._last_size = (0, 0)
+
+    def set_theme(self, name: str) -> None:
+        theme = THEMES.get(name, THEMES["dark"])
+        self.bg = theme["terminal_bg"]
+        self.fg = theme["terminal_fg"]
+        self.ansi = theme["ansi"]
+        pal = self.palette()
+        pal.setColor(QPalette.Base, QColor(self.bg))
+        pal.setColor(QPalette.Text, QColor(self.fg))
+        self.setPalette(pal)
+        self.update()
 
     # ----- sizing -------------------------------------------------------
     def sizeHint(self) -> QSize:
@@ -141,7 +148,9 @@ class TerminalWidget(QWidget):
     # ----- drawing ------------------------------------------------------
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
-        painter.fillRect(self.rect(), QColor(BG))
+        bg_color = QColor(self.bg)
+        fg_color = QColor(self.fg)
+        painter.fillRect(self.rect(), bg_color)
         screen = self.emulator.screen
         rows = self.emulator.rows
         cols = self.emulator.cols
@@ -168,12 +177,12 @@ class TerminalWidget(QWidget):
             y = row * self.char_h
             for col in range(min(cols, len(line))):
                 char = line[col]
-                fg = pyte_color_to_qcolor(char.fg, FG)
-                bg = QColor(BG)
+                fg = pyte_color_to_qcolor(char.fg, self.fg, self.ansi)
+                bg = QColor(self.bg)
                 if char.bg != "default":
-                    bg = pyte_color_to_qcolor(char.bg, BG)
-                if char.bold and fg == QColor(FG):
-                    fg = QColor("#ffffff")
+                    bg = pyte_color_to_qcolor(char.bg, self.bg, self.ansi)
+                if char.bold and fg == fg_color:
+                    fg = QColor(self.ansi.get("brightwhite", "#ffffff"))
                 if char.reverse:
                     fg, bg = bg, fg
                 if char.underscore:
@@ -181,7 +190,7 @@ class TerminalWidget(QWidget):
                     painter.drawLine(col * self.char_w, y + self.char_h - 2,
                                      (col + 1) * self.char_w, y + self.char_h - 2)
                 rect = QRect(col * self.char_w, y, self.char_w, self.char_h)
-                if bg != QColor(BG):
+                if bg != bg_color:
                     painter.fillRect(rect, bg)
                 painter.setPen(fg)
                 text = char.data
@@ -194,8 +203,8 @@ class TerminalWidget(QWidget):
             cx = screen.cursor.x
             if 0 <= cy < rows and 0 <= cx < cols:
                 rect = QRect(cx * self.char_w, cy * self.char_h, self.char_w, self.char_h)
-                painter.fillRect(rect, QColor("#c9d1d9"))
-                painter.setPen(QColor(BG))
+                painter.fillRect(rect, fg_color)
+                painter.setPen(bg_color)
                 ch = screen.buffer[cy][cx].data
                 if ch:
                     painter.drawText(rect, Qt.AlignLeft | Qt.AlignVCenter, ch)
