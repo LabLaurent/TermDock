@@ -8,7 +8,7 @@ import sys
 import webbrowser
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
+from PySide6.QtCore import QSize, Qt, QThread, Signal, QObject, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
@@ -32,6 +32,7 @@ from .theme import (
     get_start_mode, get_tab_mode, save_auto_update, save_start_mode, save_tab_mode,
     save_theme,
 )
+from .ui_icons import IconToolButton, ui_icon
 from .update import UpdateCancelled, UpdateInfo, check_for_update, download_update, install_update
 from .version import __version__, GITHUB_REPO
 
@@ -56,7 +57,9 @@ class ConnectDialog(QDialog):
         self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(s.get("port", 22)))
         self.user = QLineEdit(s.get("username", ""))
         self.password = QLineEdit(s.get("password", "")); self.password.setEchoMode(QLineEdit.Password)
-        self.show_pass_btn = QPushButton("\N{EYE}")
+        self.show_pass_btn = QPushButton()
+        self.show_pass_btn.setIcon(ui_icon("eye"))
+        self.show_pass_btn.setIconSize(QSize(16, 16))
         self.show_pass_btn.setCheckable(True)
         self.show_pass_btn.setFixedWidth(32)
         self.show_pass_btn.setToolTip("Afficher le mot de passe")
@@ -103,6 +106,7 @@ class ConnectDialog(QDialog):
 
     def _toggle_password_visibility(self, checked: bool) -> None:
         self.password.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
+        self.show_pass_btn.setIcon(ui_icon("eye_off" if checked else "eye"))
         self.show_pass_btn.setToolTip("Masquer le mot de passe" if checked else "Afficher le mot de passe")
 
     def values(self) -> dict:
@@ -177,6 +181,7 @@ class SessionTab(QWidget):
     session_disconnected = Signal(object)
     host_key_request = Signal(object)
     status = Signal(str)
+    sftp_status = Signal(str)
     error = Signal(str)
     data_received = Signal(bytes)
     session_lost = Signal(str)
@@ -197,7 +202,7 @@ class SessionTab(QWidget):
         self.terminal.data_sent.connect(self.send_data)
         self.terminal.tab_pressed.connect(self._handle_tab)
         self.terminal.resized.connect(self.on_terminal_resized)
-        self.sftp.status.connect(self.status)
+        self.sftp.status.connect(self.sftp_status)
         self.sftp.error.connect(self.error)
         self.data_received.connect(self._on_data_received)
         self.session_lost.connect(self._on_session_lost)
@@ -624,8 +629,9 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
 
         tb = QToolBar("Connexion")
+        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.addToolBar(tb)
-        new_act = QAction("+ Nouvelle connexion", self)
+        new_act = QAction(ui_icon("terminal_plus"), "Nouvelle connexion", self)
         new_act.triggered.connect(self.new_connection)
         tb.addAction(new_act)
         tb.addSeparator()
@@ -633,13 +639,23 @@ class MainWindow(QMainWindow):
         tb.addWidget(self.status_label)
 
         help_tb = QToolBar("Aide")
+        help_tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
         self.addToolBar(help_tb)
-        settings_act = QAction("⚙ Paramètres", self)
+        settings_act = QAction(ui_icon("settings"), "Paramètres", self)
         settings_act.triggered.connect(self.open_settings)
         help_tb.addAction(settings_act)
-        update_act = QAction("Vérifier les mises à jour", self)
+        update_act = QAction(ui_icon("update"), "Vérifier les mises à jour", self)
         update_act.triggered.connect(self.check_updates)
         help_tb.addAction(update_act)
+
+        self._main_actions = (
+            (new_act, "terminal_plus"),
+            (settings_act, "settings"),
+            (update_act, "update"),
+        )
+        app = QApplication.instance()
+        if app is not None:
+            app.paletteChanged.connect(self._refresh_icons)
 
         self.version_label = QLabel(f"v{__version__}")
         self.version_label.setStyleSheet("color: #888; padding-left: 8px; padding-right: 4px;")
@@ -672,6 +688,7 @@ class MainWindow(QMainWindow):
         title = f"{params['username']}@{params['host']}"
         tab = SessionTab(title)
         tab.status.connect(self.show_status)
+        tab.sftp_status.connect(self.show_sftp_status)
         tab.error.connect(self.show_error)
         tab.session_disconnected.connect(self.on_session_disconnected)
         tab.host_key_request.connect(self.prompt_host_key)
@@ -714,6 +731,27 @@ class MainWindow(QMainWindow):
         self.status_label.setText(text)
         self.log.appendPlainText(text)
         self.statusBar().showMessage(text, 5000)
+
+    def show_sftp_status(self, text: str):
+        """SFTP messages go to the journal and status bar, not the top connection banner."""
+        self.log.appendPlainText(text)
+        self.statusBar().showMessage(text, 3000)
+
+    def _refresh_icons(self):
+        """Re-tint vector icons after a theme/palette change."""
+        for action, name in self._main_actions:
+            action.setIcon(ui_icon(name))
+        for i in range(self.tabs.count()):
+            tab = self.tabs.widget(i)
+            if isinstance(tab, SessionTab):
+                tab.sftp.refresh_icons()
+                for btn in tab.sftp.findChildren(IconToolButton):
+                    btn.refresh_icon()
+        dlg = QApplication.activeModalWidget()
+        if isinstance(dlg, ConnectDialog):
+            dlg.show_pass_btn.setIcon(
+                ui_icon("eye_off" if dlg.show_pass_btn.isChecked() else "eye")
+            )
 
     def show_error(self, text: str):
         self.status_label.setText(text)

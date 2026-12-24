@@ -3,6 +3,15 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.1] - 2026-12-24
+### Ajouté
+- Bouton « Nouveau fichier… » dans la barre d'actions du panneau SFTP (en plus du menu clic droit).
+- Tri par nom (A → Z) par défaut dans la liste SFTP ; cliquer sur un en-tête de colonne pour changer le tri.
+
+### Modifié
+- Boutons en **icônes** (avec infobulles) dans la barre du haut et le panneau SFTP, dessinés dans le thème clair/sombre courant ; icône « œil » pour le mot de passe.
+- Le compteur « N élément(s) » n'apparaît plus dans la barre du haut : celle-ci affiche uniquement l'état de connexion ; les messages SFTP vont dans la barre d'état et le journal.
+
 ## [1.1.0] - 2026-12-24
 ### Ajouté
 - **Vérification des clés d'hôte SSH** (`~/.ssh/known_hosts`) : les clés inconnues ou modifiées sont affichées avec leur empreinte SHA256 et requièrent une confirmation explicite avant connexion ; `AutoAddPolicy` est remplacé par `RejectPolicy`.

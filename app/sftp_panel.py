@@ -9,10 +9,12 @@ import paramiko
 from PySide6.QtCore import QFileInfo, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QFileIconProvider, QHBoxLayout, QHeaderView, QInputDialog,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem,
+    QAbstractItemView, QFileDialog, QFileIconProvider, QFrame, QHBoxLayout, QHeaderView,
+    QInputDialog, QLabel, QLineEdit, QMessageBox, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
+
+from .ui_icons import icon_button, ui_icon
 
 
 class SftpPanel(QWidget):
@@ -28,12 +30,11 @@ class SftpPanel(QWidget):
 
         self.path_edit = QLineEdit(".")
         self.path_edit.returnPressed.connect(lambda: self.navigate(self.path_edit.text()))
-        self.up_btn = QPushButton("⬆ Parent")
-        self.up_btn.clicked.connect(self.go_parent)
-        self.refresh_btn = QPushButton("↻")
-        self.refresh_btn.clicked.connect(self.refresh)
+        self.up_btn = icon_button("parent", "Dossier parent", self.go_parent, self)
+        self.refresh_btn = icon_button("refresh", "Actualiser", self.refresh, self)
 
         top = QHBoxLayout()
+        top.setSpacing(4)
         top.addWidget(QLabel("Chemin :"))
         top.addWidget(self.path_edit, 1)
         top.addWidget(self.up_btn)
@@ -46,22 +47,23 @@ class SftpPanel(QWidget):
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree.setSortingEnabled(True)
+        self.tree.sortByColumn(0, Qt.AscendingOrder)
         self.tree.doubleClicked.connect(self.on_double_click)
         self.tree.setContextMenuPolicy(Qt.ActionsContextMenu)
 
-        self.download_action = QAction("Télécharger", self)
+        self.download_action = QAction(ui_icon("download"), "Télécharger", self)
         self.download_action.triggered.connect(self.download_selected)
-        self.upload_action = QAction("Envoyer un fichier…", self)
+        self.upload_action = QAction(ui_icon("upload"), "Envoyer un fichier…", self)
         self.upload_action.triggered.connect(self.upload_file)
-        self.upload_dir_action = QAction("Envoyer un dossier…", self)
+        self.upload_dir_action = QAction(ui_icon("folder_plus"), "Envoyer un dossier…", self)
         self.upload_dir_action.triggered.connect(self.upload_directory)
-        self.rename_action = QAction("Renommer…", self)
+        self.rename_action = QAction(ui_icon("rename"), "Renommer…", self)
         self.rename_action.triggered.connect(self.rename_selected)
-        self.delete_action = QAction("Supprimer", self)
+        self.delete_action = QAction(ui_icon("delete"), "Supprimer", self)
         self.delete_action.triggered.connect(self.delete_selected)
-        self.newdir_action = QAction("Nouveau dossier…", self)
+        self.newdir_action = QAction(ui_icon("folder_plus"), "Nouveau dossier…", self)
         self.newdir_action.triggered.connect(self.new_directory)
-        self.newfile_action = QAction("Nouveau fichier…", self)
+        self.newfile_action = QAction(ui_icon("file_plus"), "Nouveau fichier…", self)
         self.newfile_action.triggered.connect(self.new_file)
 
         for a in (
@@ -71,22 +73,43 @@ class SftpPanel(QWidget):
             self.tree.addAction(a)
 
         bottom = QHBoxLayout()
-        for text, slot in (
-            ("Télécharger", self.download_selected),
-            ("Envoyer…", self.upload_file),
-            ("Nouveau dossier", self.new_directory),
-            ("Renommer", self.rename_selected),
-            ("Supprimer", self.delete_selected),
+        bottom.setSpacing(4)
+        self.action_buttons = {}
+        for name, icon_name, tooltip, slot in (
+            ("download", "download", "Télécharger la sélection", self.download_selected),
+            ("upload", "upload", "Envoyer un fichier…", self.upload_file),
+            ("new_file", "file_plus", "Nouveau fichier…", self.new_file),
+            ("new_dir", "folder_plus", "Nouveau dossier…", self.new_directory),
+            ("rename", "rename", "Renommer la sélection…", self.rename_selected),
+            ("delete", "delete", "Supprimer la sélection", self.delete_selected),
         ):
-            b = QPushButton(text)
-            b.clicked.connect(slot)
-            bottom.addWidget(b)
+            self.action_buttons[name] = icon_button(icon_name, tooltip, slot, self)
+            bottom.addWidget(self.action_buttons[name])
+            if name in ("upload", "new_dir"):
+                sep = QFrame()
+                sep.setFrameShape(QFrame.VLine)
+                sep.setStyleSheet("color: #666;")
+                bottom.addWidget(sep)
+        bottom.addStretch()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.addLayout(top)
         layout.addWidget(self.tree, 1)
         layout.addLayout(bottom)
+
+    def refresh_icons(self) -> None:
+        """Re-tint menu action icons after a theme change."""
+        for action, name in (
+            (self.download_action, "download"),
+            (self.upload_action, "upload"),
+            (self.upload_dir_action, "folder_plus"),
+            (self.newfile_action, "file_plus"),
+            (self.newdir_action, "folder_plus"),
+            (self.rename_action, "rename"),
+            (self.delete_action, "delete"),
+        ):
+            action.setIcon(ui_icon(name))
 
     def set_sftp(self, sftp: paramiko.SFTPClient | None) -> None:
         self.sftp = sftp
@@ -152,7 +175,8 @@ class SftpPanel(QWidget):
             item.setData(0, Qt.UserRole, name)
             item.setIcon(0, self._icon_for(name, is_dir))
             self.tree.addTopLevelItem(item)
-        self.status.emit(f"{len(entries)} élément(s) dans {self.path}")
+        self.tree.sortItems(0, Qt.AscendingOrder)
+        self.status.emit(f"Dossier : {self.path}")
 
     @staticmethod
     def _human_size(n: int) -> str:

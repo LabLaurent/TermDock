@@ -10,7 +10,8 @@ Client desktop SSH + SFTP (PySide6) réunissant :
 - synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP),
 - **vérification des clés d'hôte** via `~/.ssh/known_hosts` (empreinte SHA256 et confirmation pour toute clé nouvelle ou modifiée ; gestion dans **⚙ Paramètres → Clés d'hôte connues…**),
 - **thème clair / sombre** et **affichage au démarrage** (fenêtre / maximisée) réglables depuis **⚙ Paramètres** (mémorisés entre les lancements ; un redémarrage est proposé après changement).
-- menu clic droit SFTP : télécharger, envoyer, **nouveau fichier**, nouveau dossier, renommer, supprimer.
+- barre d'actions SFTP (boutons icônes avec infobulles) et menu clic droit : télécharger, envoyer,
+  **nouveau fichier**, nouveau dossier, renommer, supprimer ; liste triée par nom par défaut.
 - **copier/coller dans le terminal** : sélection à la souris puis `Ctrl+C` (ou `Ctrl+Maj+C`), coller avec `Ctrl+V` (ou clic molette / menu clic droit) ; `Ctrl+C` sans sélection envoie l'interruption au serveur.
 - **complétion TAB** : `Tab` complète les commandes et noms de fichiers via le shell distant (bash/zsh) ; un mode « Locale (depuis SFTP) » est disponible dans **⚙ Paramètres** pour les shells minimaux. `Maj+Tab` change de focus.
 
