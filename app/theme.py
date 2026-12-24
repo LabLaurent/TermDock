@@ -115,7 +115,6 @@ THEMES = {
 START_MODES = {
     "window": "Fenêtre",
     "maximized": "Maximisée",
-    "fullscreen": "Plein écran",
 }
 
 
@@ -153,6 +152,14 @@ def get_tab_mode() -> str:
 def save_tab_mode(mode: str) -> None:
     if mode in TAB_MODES:
         QSettings("TermDock", "TermDock").setValue("tab_mode", mode)
+
+
+def get_auto_update() -> bool:
+    return bool(QSettings("TermDock", "TermDock").value("auto_update", True, type=bool))
+
+
+def save_auto_update(enabled: bool) -> None:
+    QSettings("TermDock", "TermDock").setValue("auto_update", bool(enabled))
 
 
 def apply_theme(app: QApplication, name: str) -> None:

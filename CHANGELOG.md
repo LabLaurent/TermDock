@@ -3,6 +3,19 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.0] - 2026-12-24
+### Ajouté
+- **Vérification des clés d'hôte SSH** (`~/.ssh/known_hosts`) : les clés inconnues ou modifiées sont affichées avec leur empreinte SHA256 et requièrent une confirmation explicite avant connexion ; `AutoAddPolicy` est remplacé par `RejectPolicy`.
+- Gestion des clés d'hôte connues depuis **⚙ Paramètres → Clés d'hôte connues…** (consultation des empreintes, suppression d'une entrée).
+- **Mise à jour automatique** de l'exécutable portable : vérification silencieuse au démarrage (réglable dans ⚙ Paramètres), téléchargement du ZIP de la dernière release GitHub avec barre de progression, puis installation et relance après confirmation.
+
+### Modifié
+- Barre d'outils allégée : suppression des boutons « Fermer l'onglet » et « ⛶ Plein écran » (les onglets se ferment toujours via leur bouton « ✕ »).
+- Suppression du mode « Plein écran » des réglages de démarrage et du raccourci F11 afin de conserver les boutons Windows de réduction/fermeture.
+
+### Corrigé
+- Redémarrage depuis ⚙ Paramètres : lancement détaché fiable (`subprocess.Popen` / `DETACHED_PROCESS`) pour que TermDock se relance bien après « Redémarrer maintenant ? ».
+
 ## [1.0.0] - 2026-12-23
 ### Ajouté
 - **Complétion TAB** dans le terminal SSH : `Tab` est désormais transmis au shell distant (complétion native bash/zsh des commandes et fichiers) au lieu d'être intercepté par Qt pour le changement de focus (`Maj+Tab` continue de changer de focus).

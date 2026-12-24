@@ -6,6 +6,8 @@ from typing import Callable, Optional
 
 import paramiko
 
+from .host_keys import default_known_hosts_path
+
 
 class SSHSession:
     """Small wrapper around a Paramiko SSH client + interactive shell channel."""
@@ -34,10 +36,19 @@ class SSHSession:
         term: str = "xterm-256color",
         cols: int = 120,
         rows: int = 32,
+        host_keys_path: str = "",
     ) -> None:
         self.close()
         client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        keys_path = host_keys_path or default_known_hosts_path()
+        try:
+            client.load_host_keys(keys_path)
+        except Exception as exc:
+            client.close()
+            raise RuntimeError(
+                f"Impossible de lire les clés d'hôte connues ({keys_path}) : {exc}"
+            ) from exc
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
         connect_kwargs = {
             "hostname": host,
             "port": int(port),

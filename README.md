@@ -4,11 +4,12 @@ Client desktop SSH + SFTP (PySide6) réunissant :
 
 - un **terminal SSH interactif** avec coloration ANSI/256 couleurs (pyte),
 - un **navigateur SFTP** intégré (listing, navigation, upload/download, renommage, suppression,
-  nouveau dossier),
+  nouveau fichier / nouveau dossier),
 - les deux dans **la même fenêtre**, côte à côte (panneau partageable via le splitter),
-- plusieurs sessions sous forme d’**onglets**,
-- synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP).
-- **thème clair / sombre** et **affichage au démarrage** (fenêtre / maximisée / plein écran) réglables depuis **⚙ Paramètres** (mémorisés entre les lancements ; un redémarrage est proposé après changement). Bascule plein écran à tout moment avec **F11** ou le bouton « ⛶ Plein écran ».
+- plusieurs sessions sous forme d’**onglets** (bouton « ✕ » sur chaque onglet),
+- synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP),
+- **vérification des clés d'hôte** via `~/.ssh/known_hosts` (empreinte SHA256 et confirmation pour toute clé nouvelle ou modifiée ; gestion dans **⚙ Paramètres → Clés d'hôte connues…**),
+- **thème clair / sombre** et **affichage au démarrage** (fenêtre / maximisée) réglables depuis **⚙ Paramètres** (mémorisés entre les lancements ; un redémarrage est proposé après changement).
 - menu clic droit SFTP : télécharger, envoyer, **nouveau fichier**, nouveau dossier, renommer, supprimer.
 - **copier/coller dans le terminal** : sélection à la souris puis `Ctrl+C` (ou `Ctrl+Maj+C`), coller avec `Ctrl+V` (ou clic molette / menu clic droit) ; `Ctrl+C` sans sélection envoie l'interruption au serveur.
 - **complétion TAB** : `Tab` complète les commandes et noms de fichiers via le shell distant (bash/zsh) ; un mode « Locale (depuis SFTP) » est disponible dans **⚙ Paramètres** pour les shells minimaux. `Maj+Tab` change de focus.
@@ -60,10 +61,13 @@ Le workflow `.github/workflows/release-portable.yml` build le portable Windows e
 à la **GitHub Release** quand un tag `v*` est poussé (ou via exécution manuelle).
 
 ### Mise à jour
-- L’appli affiche sa version en bas à droite et propose **Aide → Vérifier les mises à jour**.
-- La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`) et propose
-  d’ouvrir la page de téléchargement si une version plus récente existe.
-- Mise à jour portable : télécharger le nouveau ZIP, puis remplacer le dossier de l’app.
+- L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans la barre d'outils.
+- La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`).
+- La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**).
+- Pour l’exécutable portable, la mise à jour peut être **téléchargée et installée automatiquement**
+  (avec confirmation et barre de progression) : un petit script détaché remplace les fichiers du
+  dossier de l’application après sa fermeture, puis relance `TermDock.exe`.
+- Depuis les sources (`python main.py`), l’appli propose uniquement d’ouvrir la page de la release.
 
 ## Couleurs dans le terminal SSH
 

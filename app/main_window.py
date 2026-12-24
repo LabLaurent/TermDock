@@ -8,24 +8,31 @@ import sys
 import webbrowser
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer, QProcess
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import Qt, QThread, Signal, QObject, QTimer
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSplitter, QTabBar, QTabWidget, QToolBar, QToolButton,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
+    QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+    QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox, QSplitter,
+    QTabBar, QTabWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton,
     QVBoxLayout, QWidget, QDockWidget,
 )
 
+from .host_keys import (
+    HostKeyDecision, default_known_hosts_path, fetch_remote_key, fingerprint,
+    known_hosts_entries, lookup_host_key, remove_host_key, save_host_key,
+)
 from .icons import app_icon
+from .launcher import current_executable_command, launch_detached
 from .ssh_client import SSHSession
 from .terminal_widget import TerminalWidget
 from .sftp_panel import SftpPanel
 from .theme import (
-    START_MODES, TAB_MODES, THEMES, apply_theme, get_saved_theme, get_start_mode,
-    get_tab_mode, save_start_mode, save_tab_mode, save_theme,
+    START_MODES, TAB_MODES, THEMES, apply_theme, get_auto_update, get_saved_theme,
+    get_start_mode, get_tab_mode, save_auto_update, save_start_mode, save_tab_mode,
+    save_theme,
 )
-from .update import check_for_update
+from .update import UpdateCancelled, UpdateInfo, check_for_update, download_update, install_update
 from .version import __version__, GITHUB_REPO
 
 
@@ -112,6 +119,7 @@ class ConnectDialog(QDialog):
 class ConnectWorker(QObject):
     connected = Signal(object)
     failed = Signal(str)
+    host_key_request = Signal(object)
 
     def __init__(self, params: dict, on_data, on_disconnect):
         super().__init__()
@@ -120,15 +128,45 @@ class ConnectWorker(QObject):
         self.on_disconnect = on_disconnect
 
     def run(self):
+        host = self.params["host"]
+        port = int(self.params["port"])
+        try:
+            remote_key = fetch_remote_key(host, port)
+        except Exception as exc:
+            self.failed.emit(f"Impossible de vérifier la clé d'hôte de {host}:{port} : {exc}")
+            return
+        known_key = lookup_host_key(host, port)
+        if known_key is None or known_key.asbytes() != remote_key.asbytes():
+            req = HostKeyDecision(
+                status="new" if known_key is None else "changed",
+                host=host,
+                port=port,
+                key_type=remote_key.get_name(),
+                fingerprint=fingerprint(remote_key),
+                expected_fingerprint=fingerprint(known_key) if known_key is not None else "",
+            )
+            self.host_key_request.emit(req)
+            if not req.event.wait(600):
+                self.failed.emit("Connexion annulée : validation de la clé d'hôte expirée.")
+                return
+            if not req.accepted:
+                self.failed.emit("Connexion annulée : clé d'hôte non approuvée.")
+                return
+            try:
+                save_host_key(host, port, remote_key)
+            except Exception as exc:
+                self.failed.emit(f"Impossible d'enregistrer la clé d'hôte : {exc}")
+                return
         try:
             session = SSHSession(self.on_data, self.on_disconnect)
             session.connect(
-                host=self.params["host"],
-                port=int(self.params["port"]),
+                host=host,
+                port=port,
                 username=self.params["username"],
                 password=self.params.get("password", ""),
                 key_filename=self.params.get("keyfile", ""),
                 term=self.params.get("term", "xterm-256color"),
+                host_keys_path=default_known_hosts_path(),
             )
             self.connected.emit(session)
         except Exception as exc:
@@ -137,6 +175,7 @@ class ConnectWorker(QObject):
 
 class SessionTab(QWidget):
     session_disconnected = Signal(object)
+    host_key_request = Signal(object)
     status = Signal(str)
     error = Signal(str)
     data_received = Signal(bytes)
@@ -190,6 +229,7 @@ class SessionTab(QWidget):
         thread.started.connect(worker.run)
         worker.connected.connect(self.on_connected)
         worker.failed.connect(self.on_failed)
+        worker.host_key_request.connect(self.host_key_request)
         worker.connected.connect(thread.quit)
         worker.failed.connect(thread.quit)
         thread.finished.connect(worker.deleteLater)
@@ -429,11 +469,101 @@ class SessionTab(QWidget):
             self.worker_thread.wait(2000)
 
 
+class KnownHostsDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Clés d'hôte connues")
+        self.resize(560, 320)
+        from PySide6.QtGui import QFont
+
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Hôte", "Type", "Empreinte"])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.verticalHeader().setVisible(False)
+        self._refresh()
+
+        remove_btn = QPushButton("Supprimer la sélection")
+        remove_btn.clicked.connect(self._remove_selected)
+        close_btn = QPushButton("Fermer")
+        close_btn.clicked.connect(self.accept)
+        row = QHBoxLayout()
+        row.addWidget(remove_btn)
+        row.addStretch()
+        row.addWidget(close_btn)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.table)
+        layout.addLayout(row)
+        self.path_label = QLabel(default_known_hosts_path())
+        mono = QFont("Consolas")
+        mono.setPointSize(8)
+        self.path_label.setFont(mono)
+        self.path_label.setStyleSheet("color: #888;")
+        layout.addWidget(self.path_label)
+
+    def _refresh(self):
+        self.table.setRowCount(0)
+        for entry, key_type, fp in known_hosts_entries():
+            r = self.table.rowCount()
+            self.table.insertRow(r)
+            self.table.setItem(r, 0, QTableWidgetItem(entry))
+            self.table.setItem(r, 1, QTableWidgetItem(key_type))
+            self.table.setItem(r, 2, QTableWidgetItem(fp))
+
+    def _remove_selected(self):
+        row = self.table.currentRow()
+        if row < 0:
+            return
+        entry = self.table.item(row, 0).text()
+        reply = QMessageBox.question(
+            self,
+            "Supprimer la clé",
+            f"Supprimer la clé enregistrée pour « {entry} » ?\n"
+            "La prochaine connexion demandera de la valider à nouveau.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if reply == QMessageBox.Yes:
+            try:
+                remove_host_key(entry)
+                self._refresh()
+            except Exception as exc:
+                QMessageBox.critical(self, "Clés d'hôte", f"Suppression impossible : {exc}")
+
+
+class UpdateDownloadWorker(QObject):
+    progress = Signal(int, int)
+    succeeded = Signal(str)
+    failed = Signal(str)
+    cancel_requested = False
+
+    def __init__(self, info: UpdateInfo):
+        super().__init__()
+        self.info = info
+
+    def run(self):
+        def on_progress(done: int, total: int):
+            self.progress.emit(done, total)
+            return not self.cancel_requested
+
+        try:
+            path = download_update(self.info, on_progress=on_progress)
+        except UpdateCancelled:
+            return
+        except Exception as exc:
+            self.failed.emit(str(exc))
+        else:
+            self.succeeded.emit(path)
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Paramètres")
-        self.resize(360, 200)
+        self.resize(380, 240)
         self.theme_combo = QComboBox()
         for key, cfg in THEMES.items():
             self.theme_combo.addItem(cfg["label"], key)
@@ -449,10 +579,18 @@ class SettingsDialog(QDialog):
             self.tab_combo.addItem(label, key)
         self.tab_combo.setCurrentIndex(self.tab_combo.findData(get_tab_mode()))
 
+        self.auto_update_check = QCheckBox("Vérifier les mises à jour au démarrage")
+        self.auto_update_check.setChecked(get_auto_update())
+
+        self.host_keys_btn = QPushButton("Clés d'hôte connues…")
+        self.host_keys_btn.clicked.connect(lambda: KnownHostsDialog(self).exec())
+
         form = QFormLayout(self)
         form.addRow("Thème :", self.theme_combo)
         form.addRow("Affichage au démarrage :", self.start_combo)
         form.addRow("Complétion TAB :", self.tab_combo)
+        form.addRow(self.auto_update_check)
+        form.addRow(self.host_keys_btn)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -466,6 +604,9 @@ class SettingsDialog(QDialog):
 
     def selected_tab_mode(self) -> str:
         return str(self.tab_combo.currentData())
+
+    def selected_auto_update(self) -> bool:
+        return self.auto_update_check.isChecked()
 
 
 class MainWindow(QMainWindow):
@@ -487,9 +628,6 @@ class MainWindow(QMainWindow):
         new_act = QAction("+ Nouvelle connexion", self)
         new_act.triggered.connect(self.new_connection)
         tb.addAction(new_act)
-        close_act = QAction("Fermer l'onglet", self)
-        close_act.triggered.connect(lambda: self.close_tab(self.tabs.currentIndex()))
-        tb.addAction(close_act)
         tb.addSeparator()
         self.status_label = QLabel("Prêt")
         tb.addWidget(self.status_label)
@@ -499,11 +637,6 @@ class MainWindow(QMainWindow):
         settings_act = QAction("⚙ Paramètres", self)
         settings_act.triggered.connect(self.open_settings)
         help_tb.addAction(settings_act)
-        self.fullscreen_act = QAction("⛶ Plein écran", self)
-        self.fullscreen_act.setShortcut(QKeySequence.FullScreen)
-        self.fullscreen_act.setCheckable(True)
-        self.fullscreen_act.triggered.connect(self.toggle_fullscreen)
-        help_tb.addAction(self.fullscreen_act)
         update_act = QAction("Vérifier les mises à jour", self)
         update_act.triggered.connect(self.check_updates)
         help_tb.addAction(update_act)
@@ -523,6 +656,8 @@ class MainWindow(QMainWindow):
         self.log_dock = dock
 
         QTimer.singleShot(100, self.new_connection)
+        if get_auto_update():
+            QTimer.singleShot(2500, self._auto_check_updates)
 
     def new_connection(self):
         dlg = ConnectDialog(self, self._settings)
@@ -539,6 +674,7 @@ class MainWindow(QMainWindow):
         tab.status.connect(self.show_status)
         tab.error.connect(self.show_error)
         tab.session_disconnected.connect(self.on_session_disconnected)
+        tab.host_key_request.connect(self.prompt_host_key)
         idx = self._add_session_tab(tab, title)
         self.tabs.setCurrentIndex(idx)
         tab.start_connect(params)
@@ -586,6 +722,56 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(text, 8000)
         QMessageBox.critical(self, "Erreur SSH", text)
 
+    def prompt_host_key(self, req: HostKeyDecision):
+        """Called on the GUI thread while ConnectWorker waits for the decision."""
+        try:
+            if req.status == "new":
+                title = "Nouvelle clé d'hôte"
+                text = (
+                    f"La clé d'hôte de {req.host}:{req.port} n'est pas encore connue.\n\n"
+                    f"Type : {req.key_type}\nEmpreinte : {req.fingerprint}\n\n"
+                    "Faire confiance et l'enregistrer ?"
+                )
+                icon = QMessageBox.Question
+                yes_text = "Faire confiance"
+            else:
+                title = "Clé d'hôte modifiée !"
+                text = (
+                    f"ATTENTION : la clé d'hôte de {req.host}:{req.port} a changé.\n"
+                    "Cela peut indiquer une interception (MITM) ou un changement légitime du serveur.\n\n"
+                    f"Empreinte enregistrée : {req.expected_fingerprint}\n"
+                    f"Nouvelle empreinte    : {req.fingerprint}\n\n"
+                    "Remplacer la clé enregistrée et continuer ?"
+                )
+                icon = QMessageBox.Warning
+                yes_text = "Remplacer la clé"
+            box = QMessageBox(self)
+            box.setIcon(icon)
+            box.setWindowTitle(title)
+            box.setText(text)
+            box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+            box.setDefaultButton(QMessageBox.No)
+            box.button(QMessageBox.Yes).setText(yes_text)
+            box.button(QMessageBox.No).setText("Annuler")
+            req.accepted = box.exec() == QMessageBox.Yes
+        except Exception:
+            req.accepted = False
+        finally:
+            req.event.set()
+
+    def _auto_check_updates(self):
+        if not get_auto_update():
+            return
+        if QApplication.activeModalWidget() is not None:
+            QTimer.singleShot(5000, self._auto_check_updates)
+            return
+        try:
+            info = check_for_update()
+        except Exception:
+            return  # silent when checking automatically
+        if info.has_update:
+            self._offer_update(info, automatic=True)
+
     def check_updates(self):
         try:
             info = check_for_update()
@@ -602,14 +788,7 @@ class MainWindow(QMainWindow):
                 webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases")
             return
         if info.has_update:
-            reply = QMessageBox.question(
-                self,
-                "Mise \u00e0 jour disponible",
-                f"Une nouvelle version est disponible.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {info.latest}\n\nOuvrir la page de t\u00e9l\u00e9chargement ?",
-                QMessageBox.Yes | QMessageBox.No,
-            )
-            if reply == QMessageBox.Yes:
-                webbrowser.open(info.url)
+            self._offer_update(info, automatic=False)
         else:
             latest = info.latest or info.current
             QMessageBox.information(
@@ -618,25 +797,95 @@ class MainWindow(QMainWindow):
                 f"Vous utilisez la derni\u00e8re version.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {latest}",
             )
 
+    def _offer_update(self, info: UpdateInfo, automatic: bool = False):
+        can_install = bool(getattr(sys, "frozen", False)) and bool(info.asset_url)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowTitle("Mise à jour disponible")
+        box.setText(
+            "Une nouvelle version de TermDock est disponible.\n\n"
+            f"Version actuelle : {info.current}\nDernière version : {info.latest}"
+        )
+        install_btn = None
+        if can_install:
+            install_btn = box.addButton("Télécharger et installer", QMessageBox.AcceptRole)
+        page_btn = box.addButton("Ouvrir la page", QMessageBox.ActionRole)
+        box.addButton("Plus tard" if automatic else "Annuler", QMessageBox.RejectRole)
+        box.setDefaultButton(install_btn or page_btn)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked == install_btn:
+            self._download_update(info)
+        elif clicked == page_btn:
+            webbrowser.open(info.url)
+
+    def _update_progress_value(self, progress: QProgressDialog, done: int, total: int):
+        if total > 0:
+            progress.setMaximum(100)
+            progress.setValue(min(100, int(done * 100 / total)))
+            label = f"Téléchargement… {done / 1048576:.1f} / {total / 1048576:.1f} Mo"
+        else:
+            progress.setMaximum(0)
+            label = f"Téléchargement… {done / 1048576:.1f} Mo"
+        progress.setLabelText(label)
+
+    def _download_update(self, info: UpdateInfo):
+        progress = QProgressDialog("Téléchargement de la mise à jour…", "Annuler", 0, 100, self)
+        progress.setWindowTitle("Mise à jour")
+        progress.setMinimumDuration(0)
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setAutoClose(False)
+        thread = QThread(self)
+        worker = UpdateDownloadWorker(info)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(lambda d, t: self._update_progress_value(progress, d, t))
+        worker.succeeded.connect(lambda path: self._on_download_succeeded(path, info))
+        worker.failed.connect(self._on_download_failed)
+        worker.succeeded.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        progress.canceled.connect(lambda: setattr(worker, "cancel_requested", True))
+        self._update_thread = thread
+        self._update_worker = worker
+        self._update_progress = progress
+        thread.start()
+
+    def _on_download_failed(self, message: str):
+        if hasattr(self, "_update_progress"):
+            self._update_progress.close()
+        QMessageBox.warning(self, "Mise à jour", f"Téléchargement impossible :\n{message}")
+
+    def _on_download_succeeded(self, path: str, info: UpdateInfo):
+        if hasattr(self, "_update_progress"):
+            self._update_progress.close()
+        reply = QMessageBox.question(
+            self,
+            "Installer la mise à jour",
+            f"La version {info.latest} est téléchargée.\n\n"
+            "Installer et redémarrer TermDock maintenant ?\n"
+            "(les sessions SSH en cours seront fermées)",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if reply != QMessageBox.Yes:
+            self.show_status(f"Mise à jour téléchargée : {path} (installation reportée).")
+            return
+        try:
+            install_update(path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Mise à jour", f"Installation impossible :\n{exc}")
+            return
+        self.close()
+        QApplication.quit()
+
     def apply_start_mode(self):
         mode = get_start_mode()
         if mode == "maximized":
             self.showMaximized()
-        elif mode == "fullscreen":
-            self.showFullScreen()
         else:
             self.showNormal()
-        self.fullscreen_act.setChecked(self.isFullScreen())
-
-    def toggle_fullscreen(self):
-        if self.isFullScreen():
-            if get_start_mode() == "maximized":
-                self.showMaximized()
-            else:
-                self.showNormal()
-        else:
-            self.showFullScreen()
-        self.fullscreen_act.setChecked(self.isFullScreen())
 
     def open_settings(self):
         previous_theme = get_saved_theme()
@@ -647,9 +896,11 @@ class MainWindow(QMainWindow):
         theme = dlg.selected_theme()
         mode = dlg.selected_start_mode()
         tab_mode = dlg.selected_tab_mode()
+        auto_update = dlg.selected_auto_update()
         save_theme(theme)
         save_start_mode(mode)
         save_tab_mode(tab_mode)
+        save_auto_update(auto_update)
         apply_theme(QApplication.instance(), theme)
         for i in range(self.tabs.count()):
             w = self.tabs.widget(i)
@@ -673,14 +924,13 @@ class MainWindow(QMainWindow):
             self.show_status("Réglages enregistrés : seront appliqués au prochain redémarrage.")
 
     def restart_app(self):
-        program = sys.executable
-        if getattr(sys, "frozen", False):
-            args = sys.argv[1:]
-        else:
-            main_py = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "main.py"))
-            args = [main_py] + sys.argv[1:]
+        program, args, cwd = current_executable_command()
+        try:
+            launch_detached(program, args, cwd)
+        except Exception as exc:
+            QMessageBox.critical(self, "Redémarrage", f"Impossible de relancer TermDock :\n{exc}")
+            return
         self.close()
-        QProcess.startDetached(program, args)
         QApplication.quit()
 
     def closeEvent(self, event: QCloseEvent):
