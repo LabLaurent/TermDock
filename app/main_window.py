@@ -892,7 +892,9 @@ class MainWindow(QMainWindow):
                 webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases")
             return
         if info.has_update:
-            self._offer_update(info, automatic=False)
+            choice = self._offer_update(info, automatic=False)
+            if choice == "download":
+                self._download_update(info)
         else:
             latest = info.latest or info.current
             QMessageBox.information(
@@ -944,6 +946,9 @@ class MainWindow(QMainWindow):
         progress.setMinimumDuration(0)
         progress.setWindowModality(Qt.WindowModal)
         progress.setAutoClose(False)
+        progress.show()
+        progress.raise_()
+        progress.activateWindow()
         thread = QThread(self)
         worker = UpdateDownloadWorker(info)
         worker.moveToThread(thread)
