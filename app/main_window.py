@@ -539,6 +539,18 @@ class KnownHostsDialog(QDialog):
                 QMessageBox.critical(self, "Clés d'hôte", f"Suppression impossible : {exc}")
 
 
+class UpdateCheckWorker(QObject):
+    checked = Signal(object, str)
+
+    def run(self):
+        try:
+            info = check_for_update()
+        except Exception as exc:
+            self.checked.emit(None, str(exc))
+        else:
+            self.checked.emit(info, "")
+
+
 class UpdateDownloadWorker(QObject):
     progress = Signal(int, int)
     succeeded = Signal(str)
@@ -671,9 +683,10 @@ class MainWindow(QMainWindow):
         self.addDockWidget(Qt.BottomDockWidgetArea, dock)
         self.log_dock = dock
 
-        QTimer.singleShot(100, self.new_connection)
         if get_auto_update():
-            QTimer.singleShot(2500, self._auto_check_updates)
+            QTimer.singleShot(100, self._startup_sequence)
+        else:
+            QTimer.singleShot(100, self.new_connection)
 
     def new_connection(self):
         dlg = ConnectDialog(self, self._settings)
@@ -797,18 +810,32 @@ class MainWindow(QMainWindow):
         finally:
             req.event.set()
 
-    def _auto_check_updates(self):
+    def _startup_sequence(self):
+        """Check for updates in a worker thread before the connection dialog."""
         if not get_auto_update():
+            self.new_connection()
             return
-        if QApplication.activeModalWidget() is not None:
-            QTimer.singleShot(5000, self._auto_check_updates)
-            return
-        try:
-            info = check_for_update()
-        except Exception:
-            return  # silent when checking automatically
-        if info.has_update:
-            self._offer_update(info, automatic=True)
+        thread = QThread(self)
+        worker = UpdateCheckWorker()
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.checked.connect(self._on_startup_update_checked, Qt.QueuedConnection)
+        worker.checked.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(worker.deleteLater)
+        thread.finished.connect(thread.deleteLater)
+        self._check_thread = thread
+        self._check_worker = worker
+        thread.start()
+
+    def _on_startup_update_checked(self, info: UpdateInfo | None, error: str):
+        self._check_thread = None
+        self._check_worker = None
+        if info is not None and info.has_update:
+            choice = self._offer_update(info, automatic=True)
+            if choice == "download":
+                self._download_update(info, on_done=self.new_connection)
+                return
+        self.new_connection()
 
     def check_updates(self):
         try:
@@ -853,11 +880,16 @@ class MainWindow(QMainWindow):
         box.exec()
         clicked = box.clickedButton()
         if clicked == install_btn:
-            self._download_update(info)
-        elif clicked == page_btn:
+            return "download"
+        if clicked == page_btn:
             webbrowser.open(info.url)
+            return "page"
+        return "later"
 
-    def _update_progress_value(self, progress: QProgressDialog, done: int, total: int):
+    def _update_progress_value(self, done: int, total: int):
+        progress = getattr(self, "_update_progress", None)
+        if progress is None:
+            return
         if total > 0:
             progress.setMaximum(100)
             progress.setValue(min(100, int(done * 100 / total)))
@@ -867,7 +899,7 @@ class MainWindow(QMainWindow):
             label = f"Téléchargement… {done / 1048576:.1f} Mo"
         progress.setLabelText(label)
 
-    def _download_update(self, info: UpdateInfo):
+    def _download_update(self, info: UpdateInfo, on_done=None):
         progress = QProgressDialog("Téléchargement de la mise à jour…", "Annuler", 0, 100, self)
         progress.setWindowTitle("Mise à jour")
         progress.setMinimumDuration(0)
@@ -876,32 +908,65 @@ class MainWindow(QMainWindow):
         thread = QThread(self)
         worker = UpdateDownloadWorker(info)
         worker.moveToThread(thread)
+        # All signal connections to GUI slots must be queued: Qt forbids touching
+        # widgets from the worker thread (caused "TermDock ne répond pas").
         thread.started.connect(worker.run)
-        worker.progress.connect(lambda d, t: self._update_progress_value(progress, d, t))
-        worker.succeeded.connect(lambda path: self._on_download_succeeded(path, info))
-        worker.failed.connect(self._on_download_failed)
-        worker.succeeded.connect(thread.quit)
-        worker.failed.connect(thread.quit)
+        worker.progress.connect(self._update_progress_value, Qt.QueuedConnection)
+        worker.succeeded.connect(self._on_download_succeeded, Qt.QueuedConnection)
+        worker.failed.connect(self._on_download_failed, Qt.QueuedConnection)
+        worker.succeeded.connect(thread.quit, Qt.QueuedConnection)
+        worker.failed.connect(thread.quit, Qt.QueuedConnection)
+        thread.finished.connect(self._on_download_thread_finished, Qt.QueuedConnection)
         thread.finished.connect(worker.deleteLater)
         thread.finished.connect(thread.deleteLater)
-        progress.canceled.connect(lambda: setattr(worker, "cancel_requested", True))
+        progress.canceled.connect(self._on_download_canceled)
+        self._update_info = info
+        self._update_done_callback = on_done
+        self._update_canceled = False
         self._update_thread = thread
         self._update_worker = worker
         self._update_progress = progress
         thread.start()
 
-    def _on_download_failed(self, message: str):
-        if hasattr(self, "_update_progress"):
-            self._update_progress.close()
-        QMessageBox.warning(self, "Mise à jour", f"Téléchargement impossible :\n{message}")
+    def _on_download_canceled(self):
+        self._update_canceled = True
+        worker = getattr(self, "_update_worker", None)
+        if worker is not None:
+            worker.cancel_requested = True
 
-    def _on_download_succeeded(self, path: str, info: UpdateInfo):
-        if hasattr(self, "_update_progress"):
-            self._update_progress.close()
+    def _on_download_thread_finished(self):
+        progress = getattr(self, "_update_progress", None)
+        if progress is not None:
+            progress.close()
+        self._update_thread = None
+        self._update_worker = None
+        self._update_progress = None
+        if self._update_canceled:
+            self._finish_update()
+
+    def _finish_update(self):
+        cb = getattr(self, "_update_done_callback", None)
+        self._update_done_callback = None
+        if cb is not None:
+            cb()
+
+    def _on_download_failed(self, message: str):
+        progress = getattr(self, "_update_progress", None)
+        if progress is not None:
+            progress.close()
+        QMessageBox.warning(self, "Mise à jour", f"Téléchargement impossible :\n{message}")
+        self._finish_update()
+
+    def _on_download_succeeded(self, path: str):
+        progress = getattr(self, "_update_progress", None)
+        if progress is not None:
+            progress.close()
+        info = getattr(self, "_update_info", None)
+        version = info.latest if info is not None else ""
         reply = QMessageBox.question(
             self,
             "Installer la mise à jour",
-            f"La version {info.latest} est téléchargée.\n\n"
+            f"La version {version} est téléchargée.\n\n"
             "Installer et redémarrer TermDock maintenant ?\n"
             "(les sessions SSH en cours seront fermées)",
             QMessageBox.Yes | QMessageBox.No,
@@ -909,12 +974,15 @@ class MainWindow(QMainWindow):
         )
         if reply != QMessageBox.Yes:
             self.show_status(f"Mise à jour téléchargée : {path} (installation reportée).")
+            self._finish_update()
             return
         try:
             install_update(path)
         except Exception as exc:
             QMessageBox.critical(self, "Mise à jour", f"Installation impossible :\n{exc}")
+            self._finish_update()
             return
+        self._update_done_callback = None
         self.close()
         QApplication.quit()
 

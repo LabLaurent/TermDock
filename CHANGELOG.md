@@ -3,6 +3,13 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.2] - 2026-12-24
+### Modifié
+- Au démarrage, la vérification de mise à jour (exécutée dans un thread, sans bloquer l'interface) et la proposition de mise à jour ont lieu **avant** la fenêtre de connexion SSH ; la fenêtre de connexion s'ouvre ensuite (après téléchargement/refus ou échec réseau).
+
+### Corrigé
+- Blocage « TermDock ne répond pas » lors du clic sur « Télécharger et installer » : les signaux du thread de téléchargement étaient connectés à des lambdas et s'exécutaient dans le thread de fond, accédant illégalement à la boîte de progression. Toutes les connexions vers l'interface sont désormais explicitement `Qt.QueuedConnection`.
+
 ## [1.1.1] - 2026-12-24
 ### Ajouté
 - Bouton « Nouveau fichier… » dans la barre d'actions du panneau SFTP (en plus du menu clic droit).

@@ -64,7 +64,7 @@ Le workflow `.github/workflows/release-portable.yml` build le portable Windows e
 ### Mise à jour
 - L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans la barre d'outils.
 - La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`).
-- La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**).
+- La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**) : la proposition de mise à jour apparaît avant la fenêtre de connexion SSH.
 - Pour l’exécutable portable, la mise à jour peut être **téléchargée et installée automatiquement**
   (avec confirmation et barre de progression) : un petit script détaché remplace les fichiers du
   dossier de l’application après sa fermeture, puis relance `TermDock.exe`.
