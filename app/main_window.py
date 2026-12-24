@@ -2,6 +2,7 @@
 
 import os
 import posixpath
+import re
 import shlex
 import stat as stat_mod
 import sys
@@ -177,6 +178,16 @@ class ConnectWorker(QObject):
             self.failed.emit(str(exc))
 
 
+# Strip ANSI control sequences from remote output before inspecting shell echo.
+_ANSI_RE = re.compile(
+    r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"  # OSC (title, OSC 7, ...)
+    r"|\x1b\[[0-?]*[ -/]*[@-~]"           # CSI (colors, cursor moves, ...)
+    r"|\x1b[@-Z\\-_]"                     # two-character ESC sequences
+)
+# Shell prompt end (e.g. "user@host:/etc# " or "user@host:~$ ").
+_PROMPT_RE = re.compile(r"[#$>]\s+")
+
+
 class SessionTab(QWidget):
     session_disconnected = Signal(object)
     host_key_request = Signal(object)
@@ -196,10 +207,15 @@ class SessionTab(QWidget):
         self._input_buffer = ""
         self._home_dir: str | None = None
         self._pending_cd: str | None = None
+        self._out_tail = ""
+        self._cd_timer = QTimer(self)
+        self._cd_timer.setSingleShot(True)
+        self._cd_timer.timeout.connect(self._apply_pending_cd)
 
         self.terminal = TerminalWidget()
         self.sftp = SftpPanel()
         self.terminal.data_sent.connect(self.send_data)
+        self.terminal.pasted.connect(self._track_input_for_cd)
         self.terminal.tab_pressed.connect(self._handle_tab)
         self.terminal.resized.connect(self.on_terminal_resized)
         self.sftp.status.connect(self.sftp_status)
@@ -284,6 +300,26 @@ class SessionTab(QWidget):
         self.terminal.feed(data)
         # Bonus: detect OSC 7 cwd reports (file://host/path) emitted by some shells.
         self._detect_osc7(data)
+        # Main sync: parse the shell's echoed command line (works with TAB completion,
+        # paste, long commands, etc., regardless of how the input was sent).
+        self._detect_echoed_cd(data)
+
+    def _detect_echoed_cd(self, data: bytes) -> None:
+        text = _ANSI_RE.sub("", data.decode("utf-8", errors="ignore"))
+        self._out_tail += text
+        if len(self._out_tail) > 16384:
+            self._out_tail = self._out_tail[-8192:]
+        while "\n" in self._out_tail:
+            line, self._out_tail = self._out_tail.split("\n", 1)
+            # A '\r\n' terminates the command; bare '\r' redraws the same line
+            # (during TAB completion), so keep only the final redrawn version.
+            fragment = line.rstrip("\r").split("\r")[-1].strip()
+            matches = list(_PROMPT_RE.finditer(fragment))
+            if not matches:
+                continue
+            cmd = fragment[matches[-1].end():].strip()
+            if cmd:
+                self._maybe_follow_cd(cmd)
 
     def _detect_osc7(self, data: bytes) -> None:
         # OSC 7 format: ESC ] 7 ; file://host/path BEL  or ST (ESC \)
@@ -446,13 +482,16 @@ class SessionTab(QWidget):
         else:
             resolved = posixpath.normpath(posixpath.join(current, target))
 
-        # Delay slightly so the remote shell has applied the cd first (nice for error cases
-        # we still attempt; navigate() will show error only if path doesn't exist).
+        # Delay slightly so the remote shell has applied the cd first, and cancel any
+        # earlier pending navigation (e.g. an incomplete command or readline redraw).
         self._pending_cd = resolved
-        QTimer.singleShot(250, lambda p=resolved: self._apply_sftp_cd(p))
+        self._cd_timer.stop()
+        self._cd_timer.start(250)
 
-    def _apply_sftp_cd(self, path: str) -> None:
-        if self.session is None or self.session.sftp is None:
+    def _apply_pending_cd(self) -> None:
+        path = self._pending_cd
+        self._pending_cd = None
+        if path is None or self.session is None or self.session.sftp is None:
             return
         try:
             # normalize/validate via SFTP; navigate handles UI refresh
@@ -641,7 +680,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.tabs)
 
         tb = QToolBar("Connexion")
-        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.addToolBar(tb)
         new_act = QAction(ui_icon("terminal_plus"), "Nouvelle connexion", self)
         new_act.triggered.connect(self.new_connection)
@@ -651,7 +690,7 @@ class MainWindow(QMainWindow):
         tb.addWidget(self.status_label)
 
         help_tb = QToolBar("Aide")
-        help_tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        help_tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         self.addToolBar(help_tb)
         settings_act = QAction(ui_icon("settings"), "Paramètres", self)
         settings_act.triggered.connect(self.open_settings)

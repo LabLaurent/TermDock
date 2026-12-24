@@ -12,6 +12,7 @@ from .theme import THEMES, get_saved_theme
 
 class TerminalWidget(QWidget):
     data_sent = Signal(bytes)
+    pasted = Signal(bytes)
     resized = Signal(int, int)
     tab_pressed = Signal()
 
@@ -159,6 +160,7 @@ class TerminalWidget(QWidget):
         if not text:
             return
         data = text.replace("\r\n", "\n").encode("utf-8")
+        self.pasted.emit(data)
         if self._bracketed_paste:
             data = b"\x1b[200~" + data + b"\x1b[201~"
         self.data_sent.emit(data)

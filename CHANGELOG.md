@@ -3,6 +3,13 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.3] - 2026-12-24
+### Corrigé
+- Synchronisation SSH → SFTP sur `cd` : la détection s'appuie désormais sur la **ligne de commande réellement affichée par le shell distant** (analyse de l'écho, codes ANSI retirés) en plus de la saisie locale. Les commandes longues ou complexes comme `cd /var/lib/3cxpbx/`, la complétion TAB côté serveur, le collage (y compris avec collage délimité) et les redessins de ligne par readline sont maintenant suivis correctement. Un seul timer de navigation évite les courses entre détections successives.
+
+### Modifié
+- Bandeau du haut : **icône + texte** pour « Nouvelle connexion », « Paramètres » et « Vérifier les mises à jour » (les boutons SFTP restent en icônes avec infobulles).
+
 ## [1.1.2] - 2026-12-24
 ### Modifié
 - Au démarrage, la vérification de mise à jour (exécutée dans un thread, sans bloquer l'interface) et la proposition de mise à jour ont lieu **avant** la fenêtre de connexion SSH ; la fenêtre de connexion s'ouvre ensuite (après téléchargement/refus ou échec réseau).
