@@ -21,7 +21,10 @@ def launch_detached(
         "close_fds": True,
     }
     if sys.platform == "win32":
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
+        # DETACHED_PROCESS prevents hidden PowerShell scripts (-File) from running
+        # at all on some Windows configurations; CREATE_NO_WINDOW keeps them hidden
+        # while still allowing the child to survive the parent's exit.
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
             subprocess, "CREATE_NEW_PROCESS_GROUP", 0
         )
         kwargs["creationflags"] = flags

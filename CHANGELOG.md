@@ -3,6 +3,11 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.5] - 2026-12-24
+### Corrigé
+- « Installer et redémarrer » fermait l'application sans la relancer : sur Windows, `DETACHED_PROCESS` empêchait le script PowerShell d'installation (`-WindowStyle Hidden -File`) de s'exécuter. `app/launcher.py` utilise désormais `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` (exécution cachée fiable, processus enfant survivant à la sortie de TermDock).
+- La fenêtre de confirmation d'installation peut être créée derrière la fenêtre de connexion : elle est maintenant `ApplicationModal`, rattachée à la fenêtre modale active, remontée au premier plan avec un bouton explicite « Installer et redémarrer » ; une course entre « Annuler » et la fin du téléchargement ne peut plus ouvrir la connexion avant la décision d'installation.
+
 ## [1.1.4] - 2026-12-24
 ### Corrigé
 - Le bouton « Vérifier les mises à jour » du bandeau ne déclenchait pas le téléchargement après le clic sur « Télécharger et installer » : la réponse de la boîte de dialogue était ignorée sur ce chemin (seul le démarrage automatique la traitait). Le téléchargement + installation démarrent maintenant depuis les deux chemins, et la fenêtre de progression est explicitement affichée au premier plan.

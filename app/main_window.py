@@ -967,6 +967,7 @@ class MainWindow(QMainWindow):
         self._update_info = info
         self._update_done_callback = on_done
         self._update_canceled = False
+        self._update_succeeded = False
         self._update_thread = thread
         self._update_worker = worker
         self._update_progress = progress
@@ -985,7 +986,7 @@ class MainWindow(QMainWindow):
         self._update_thread = None
         self._update_worker = None
         self._update_progress = None
-        if self._update_canceled:
+        if self._update_canceled and not self._update_succeeded:
             self._finish_update()
 
     def _finish_update(self):
@@ -1002,20 +1003,31 @@ class MainWindow(QMainWindow):
         self._finish_update()
 
     def _on_download_succeeded(self, path: str):
+        self._update_succeeded = True
         progress = getattr(self, "_update_progress", None)
         if progress is not None:
             progress.close()
         info = getattr(self, "_update_info", None)
         version = info.latest if info is not None else ""
-        reply = QMessageBox.question(
-            self,
-            "Installer la mise à jour",
+        # Parent to any active modal (e.g. connection dialog) so the install
+        # confirmation is never hidden behind it.
+        parent = QApplication.activeModalWidget() or self
+        box = QMessageBox(parent)
+        box.setIcon(QMessageBox.Information)
+        box.setWindowModality(Qt.ApplicationModal)
+        box.setWindowTitle("Installer la mise à jour")
+        box.setText(
             f"La version {version} est téléchargée.\n\n"
             "Installer et redémarrer TermDock maintenant ?\n"
-            "(les sessions SSH en cours seront fermées)",
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.Yes,
+            "(les sessions SSH en cours seront fermées)"
         )
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.Yes)
+        box.button(QMessageBox.Yes).setText("Installer et redémarrer")
+        box.button(QMessageBox.No).setText("Plus tard")
+        box.raise_()
+        box.activateWindow()
+        reply = box.exec()
         if reply != QMessageBox.Yes:
             self.show_status(f"Mise à jour téléchargée : {path} (installation reportée).")
             self._finish_update()
