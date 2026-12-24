@@ -3,6 +3,10 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.6] - 2026-12-24
+### Modifié
+- Le script d'installation renomme automatiquement le dossier portable pour qu'il corresponde à la version installée (`TermDock-portable-win64-v1.1.2` → `TermDock-portable-win64-v1.1.6`) lorsque le nom suit la convention `-vX.Y.Z` ; repli sur une mise à jour sur place si le renommage échoue ou si le dossier cible existe déjà.
+
 ## [1.1.5] - 2026-12-24
 ### Corrigé
 - « Installer et redémarrer » fermait l'application sans la relancer : sur Windows, `DETACHED_PROCESS` empêchait le script PowerShell d'installation (`-WindowStyle Hidden -File`) de s'exécuter. `app/launcher.py` utilise désormais `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` (exécution cachée fiable, processus enfant survivant à la sortie de TermDock).

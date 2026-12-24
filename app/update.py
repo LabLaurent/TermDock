@@ -131,6 +131,21 @@ try {{
         Start-Sleep -Milliseconds 500
     }}
     Start-Sleep -Milliseconds 800
+    # Keep the portable folder name in sync with the installed version
+    # (e.g. TermDock-portable-win64-v1.1.2 -> -v1.1.5) when it follows the
+    # "-vX.Y.Z" convention. Fall back to updating in place if renaming fails.
+    $newName = [System.IO.Path]::GetFileNameWithoutExtension($zipPath)
+    $oldName = Split-Path $targetDir -Leaf
+    if ($newName -match '-v\\d+\\.\\d+\\.\\d+$' -and $oldName -match '-v\\d+\\.\\d+\\.\\d+$' -and $newName -ne $oldName) {{
+        $newDir = Join-Path (Split-Path $targetDir -Parent) $newName
+        if (-not (Test-Path -LiteralPath $newDir)) {{
+            try {{
+                Move-Item -LiteralPath $targetDir -Destination $newDir
+                $targetDir = $newDir
+                $exePath = Join-Path $targetDir 'TermDock.exe'
+            }} catch {{}}
+        }}
+    }}
     Expand-Archive -LiteralPath $zipPath -DestinationPath $targetDir -Force
 }} catch {{
     try {{ Add-Content -LiteralPath $logPath -Value ("[{{0}}] {{1}}" -f (Get-Date), $_.ToString()) }} catch {{}}
