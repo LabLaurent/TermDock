@@ -223,6 +223,7 @@ class SessionTab(QWidget):
         self.data_received.connect(self._on_data_received)
         self.session_lost.connect(self._on_session_lost)
 
+        self.sftp.setMinimumWidth(360)
         split = QSplitter(Qt.Horizontal)
         split.addWidget(self.terminal)
         split.addWidget(self.sftp)
@@ -233,8 +234,18 @@ class SessionTab(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(split)
         self.split = split
+        self._splitter_initialized = False
 
         self.terminal.setFocus()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._splitter_initialized and self.split.width() > 0:
+            self._splitter_initialized = True
+            total = self.split.width()
+            # Give the SFTP browser enough room for file names at opening (~42%, min 420 px).
+            sftp_w = min(max(420, int(total * 0.42)), max(420, total - 360))
+            self.split.setSizes([total - sftp_w, sftp_w])
 
     def start_connect(self, params: dict):
         self._params = params

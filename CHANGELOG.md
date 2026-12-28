@@ -5,6 +5,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ver
 
 ## [Non publié]
 ### Modifié
+- Panneau SFTP à l'ouverture : le séparateur donne désormais ~42 % de la largeur au navigateur (au moins 420 px, contre ~222 px auparavant), avec une largeur minimale de 360 px ; la colonne « Nom » récupère l'espace (≈228 px à 1280 px de large au lieu de 16 px) grâce à la désactivation de l'étirement de la dernière colonne et à des largeurs fixées pour Taille / Type / Modifié.
 - Bandeau du haut : le libellé d'état (« Prêt », « Connecté à… ») est supprimé — les messages restent affichés dans le **Journal** en bas et dans la barre d'état ; le bandeau ne contient plus que la roue crantée « Paramètres » à droite.
 
 ### Corrigé

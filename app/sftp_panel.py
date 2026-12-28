@@ -43,7 +43,11 @@ class SftpPanel(QWidget):
         self.tree = QTreeWidget()
         self.tree.setColumnCount(4)
         self.tree.setHeaderLabels(["Nom", "Taille", "Type", "Modifié"])
+        self.tree.header().setStretchLastSection(False)
         self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.tree.header().resizeSection(1, 80)   # Taille
+        self.tree.header().resizeSection(2, 90)   # Type
+        self.tree.header().resizeSection(3, 120)  # Modifié
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.tree.setSortingEnabled(True)
