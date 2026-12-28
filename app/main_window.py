@@ -9,14 +9,14 @@ import sys
 import webbrowser
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import QSize, Qt, QThread, Signal, QObject, QTimer
+from PySide6.QtCore import QEvent, QSize, Qt, QThread, Signal, QObject, QTimer
 from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
-    QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
-    QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSpinBox, QSplitter,
-    QTabBar, QTabWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton,
-    QVBoxLayout, QWidget, QDockWidget,
+    QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
+    QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSizePolicy, QSpinBox,
+    QSplitter, QTabBar, QTabWidget, QTableWidget, QTableWidgetItem, QToolBar,
+    QToolButton, QVBoxLayout, QWidget, QDockWidget,
 )
 
 from .host_keys import (
@@ -615,11 +615,45 @@ class UpdateDownloadWorker(QObject):
             self.succeeded.emit(path)
 
 
+class WelcomeTab(QWidget):
+    """Default tab shown at startup instead of the connection dialog."""
+
+    def __init__(self, on_connect, parent=None):
+        super().__init__(parent)
+        self.setObjectName("welcomeTab")
+        outer = QVBoxLayout(self)
+        outer.addStretch()
+        card = QFrame(self)
+        card.setObjectName("welcomeCard")
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(36, 28, 36, 28)
+        card_layout.setSpacing(12)
+        title = QLabel("Bienvenue dans TermDock", card)
+        title.setObjectName("welcomeTitle")
+        title.setAlignment(Qt.AlignCenter)
+        desc = QLabel(
+            "Cliquez sur « ＋ » à droite des onglets (ou Ctrl+N) pour ouvrir une session SSH.",
+            card,
+        )
+        desc.setObjectName("welcomeDesc")
+        desc.setWordWrap(True)
+        desc.setAlignment(Qt.AlignCenter)
+        btn = QPushButton("Nouvelle connexion…", card)
+        btn.setFixedWidth(210)
+        btn.clicked.connect(on_connect)
+        card_layout.addWidget(title)
+        card_layout.addWidget(desc)
+        card_layout.addSpacing(6)
+        card_layout.addWidget(btn, alignment=Qt.AlignCenter)
+        outer.addWidget(card, alignment=Qt.AlignCenter)
+        outer.addStretch()
+
+
 class SettingsDialog(QDialog):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, on_check_updates=None):
         super().__init__(parent)
         self.setWindowTitle("Paramètres")
-        self.resize(380, 240)
+        self.resize(400, 290)
         self.theme_combo = QComboBox()
         for key, cfg in THEMES.items():
             self.theme_combo.addItem(cfg["label"], key)
@@ -641,12 +675,17 @@ class SettingsDialog(QDialog):
         self.host_keys_btn = QPushButton("Clés d'hôte connues…")
         self.host_keys_btn.clicked.connect(lambda: KnownHostsDialog(self).exec())
 
+        self.update_btn = QPushButton(ui_icon("update"), "Vérifier les mises à jour")
+        if on_check_updates is not None:
+            self.update_btn.clicked.connect(on_check_updates)
+
         form = QFormLayout(self)
         form.addRow("Thème :", self.theme_combo)
         form.addRow("Affichage au démarrage :", self.start_combo)
         form.addRow("Complétion TAB :", self.tab_combo)
         form.addRow(self.auto_update_check)
         form.addRow(self.host_keys_btn)
+        form.addRow(self.update_btn)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -672,38 +711,43 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(app_icon())
         self.resize(1280, 760)
         self._settings = {"host": "", "port": 22, "username": "", "password": "", "keyfile": ""}
+        self._tab_close_buttons: dict[QWidget, QToolButton] = {}
 
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
         self.tabs.tabCloseRequested.connect(self.close_tab)
         self.tabs.currentChanged.connect(self.on_tab_changed)
+        self.tabs.tabBar().setExpanding(False)
+        self.tabs.tabBar().installEventFilter(self)
         self.setCentralWidget(self.tabs)
+        self.tabs.addTab(WelcomeTab(self.new_connection), "Accueil")
+        self.tabs.addTab(QWidget(), "＋")
+        self.tabs.setTabToolTip(1, "Nouvelle connexion (Ctrl+N)")
+        self.tabs.tabBar().setTabButton(0, QTabBar.RightSide, None)
+        self.tabs.tabBar().setTabButton(1, QTabBar.RightSide, None)
 
-        tb = QToolBar("Connexion")
-        tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        tb = QToolBar("Barre supérieure")
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        tb.setIconSize(QSize(20, 20))
         self.addToolBar(tb)
-        new_act = QAction(ui_icon("terminal_plus"), "Nouvelle connexion", self)
-        new_act.triggered.connect(self.new_connection)
-        tb.addAction(new_act)
-        tb.addSeparator()
         self.status_label = QLabel("Prêt")
+        self.status_label.setObjectName("topStatus")
         tb.addWidget(self.status_label)
-
-        help_tb = QToolBar("Aide")
-        help_tb.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self.addToolBar(help_tb)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
+        tb.addWidget(spacer)
         settings_act = QAction(ui_icon("settings"), "Paramètres", self)
+        settings_act.setToolTip("Paramètres")
         settings_act.triggered.connect(self.open_settings)
-        help_tb.addAction(settings_act)
-        update_act = QAction(ui_icon("update"), "Vérifier les mises à jour", self)
-        update_act.triggered.connect(self.check_updates)
-        help_tb.addAction(update_act)
+        tb.addAction(settings_act)
 
-        self._main_actions = (
-            (new_act, "terminal_plus"),
-            (settings_act, "settings"),
-            (update_act, "update"),
-        )
+        new_shortcut = QAction("Nouvelle connexion", self)
+        new_shortcut.setShortcut("Ctrl+N")
+        new_shortcut.triggered.connect(self.new_connection)
+        self.addAction(new_shortcut)
+
+        self._main_actions = ((settings_act, "settings"),)
         app = QApplication.instance()
         if app is not None:
             app.paletteChanged.connect(self._refresh_icons)
@@ -724,8 +768,6 @@ class MainWindow(QMainWindow):
 
         if get_auto_update():
             QTimer.singleShot(100, self._startup_sequence)
-        else:
-            QTimer.singleShot(100, self.new_connection)
 
     def new_connection(self):
         dlg = ConnectDialog(self, self._settings)
@@ -748,8 +790,19 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentIndex(idx)
         tab.start_connect(params)
 
+    def eventFilter(self, obj, event: QEvent):
+        """Clicking the trailing '+' tab opens the connection dialog without selecting it."""
+        if (obj is self.tabs.tabBar()
+                and event.type() == QEvent.MouseButtonPress
+                and event.button() == Qt.LeftButton):
+            idx = self.tabs.tabBar().tabAt(event.position().toPoint())
+            if idx == self.tabs.count() - 1:
+                QTimer.singleShot(0, self.new_connection)
+                return True
+        return super().eventFilter(obj, event)
+
     def _add_session_tab(self, tab: SessionTab, title: str) -> int:
-        idx = self.tabs.addTab(tab, title)
+        idx = self.tabs.insertTab(self.tabs.count() - 1, tab, title)
         btn = QToolButton(self.tabs)
         btn.setText("✕")
         btn.setObjectName("tabCloseBtn")
@@ -757,8 +810,23 @@ class MainWindow(QMainWindow):
         btn.setFixedSize(20, 20)
         btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(lambda _checked=False, t=tab: self.close_tab(self.tabs.indexOf(t)))
+        self._tab_close_buttons[tab] = btn
         self.tabs.tabBar().setTabButton(idx, QTabBar.RightSide, btn)
+        self._update_tab_close_buttons()
         return idx
+
+    def _update_tab_close_buttons(self):
+        """Highlight the '✕' of the active tab in red (not only on hover)."""
+        current = self.tabs.currentIndex()
+        for i in range(1, self.tabs.count() - 1):
+            btn = self._tab_close_buttons.get(self.tabs.widget(i))
+            if btn is None:
+                continue
+            active = i == current
+            if btn.property("active") != active:
+                btn.setProperty("active", active)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
 
     def on_session_disconnected(self, tab: SessionTab):
         idx = self.tabs.indexOf(tab)
@@ -766,18 +834,24 @@ class MainWindow(QMainWindow):
             self.tabs.setTabText(idx, tab.title + " (déconnecté)")
 
     def on_tab_changed(self, idx):
+        self._update_tab_close_buttons()
         w = self.tabs.widget(idx)
         if isinstance(w, SessionTab):
             w.terminal.setFocus()
 
     def close_tab(self, idx):
-        if idx < 0 or idx >= self.tabs.count():
+        if idx < 1 or idx >= self.tabs.count() - 1:
             return
         w = self.tabs.widget(idx)
+        self._tab_close_buttons.pop(w, None)
         self.tabs.removeTab(idx)
         if isinstance(w, SessionTab):
             w.close_session()
             w.deleteLater()
+        # Never leave the trailing '+' tab selected after closing a session.
+        if self.tabs.currentIndex() >= self.tabs.count() - 1:
+            self.tabs.setCurrentIndex(max(0, min(idx, self.tabs.count() - 2)))
+        self._update_tab_close_buttons()
 
     def show_status(self, text: str):
         self.status_label.setText(text)
@@ -850,9 +924,8 @@ class MainWindow(QMainWindow):
             req.event.set()
 
     def _startup_sequence(self):
-        """Check for updates in a worker thread before the connection dialog."""
+        """Check for updates in a worker thread; the Accueil tab is already open."""
         if not get_auto_update():
-            self.new_connection()
             return
         thread = QThread(self)
         worker = UpdateCheckWorker()
@@ -872,15 +945,14 @@ class MainWindow(QMainWindow):
         if info is not None and info.has_update:
             choice = self._offer_update(info, automatic=True)
             if choice == "download":
-                self._download_update(info, on_done=self.new_connection)
-                return
-        self.new_connection()
+                self._download_update(info)
 
     def check_updates(self):
+        parent = QApplication.activeModalWidget() or self
         try:
             info = check_for_update()
         except Exception as exc:
-            box = QMessageBox(self)
+            box = QMessageBox(parent)
             box.setIcon(QMessageBox.Warning)
             box.setWindowTitle("Mises \u00e0 jour")
             box.setText("Impossible de v\u00e9rifier les mises \u00e0 jour.")
@@ -892,20 +964,20 @@ class MainWindow(QMainWindow):
                 webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases")
             return
         if info.has_update:
-            choice = self._offer_update(info, automatic=False)
+            choice = self._offer_update(info, automatic=False, parent=parent)
             if choice == "download":
                 self._download_update(info)
         else:
             latest = info.latest or info.current
             QMessageBox.information(
-                self,
+                parent,
                 "Mises \u00e0 jour",
                 f"Vous utilisez la derni\u00e8re version.\n\nVersion actuelle : {info.current}\nDerni\u00e8re version : {latest}",
             )
 
-    def _offer_update(self, info: UpdateInfo, automatic: bool = False):
+    def _offer_update(self, info: UpdateInfo, automatic: bool = False, parent=None):
         can_install = bool(getattr(sys, "frozen", False)) and bool(info.asset_url)
-        box = QMessageBox(self)
+        box = QMessageBox(parent or self)
         box.setIcon(QMessageBox.Information)
         box.setWindowTitle("Mise à jour disponible")
         box.setText(
@@ -944,7 +1016,7 @@ class MainWindow(QMainWindow):
         progress = QProgressDialog("Téléchargement de la mise à jour…", "Annuler", 0, 100, self)
         progress.setWindowTitle("Mise à jour")
         progress.setMinimumDuration(0)
-        progress.setWindowModality(Qt.WindowModal)
+        progress.setWindowModality(Qt.ApplicationModal)
         progress.setAutoClose(False)
         progress.show()
         progress.raise_()
@@ -1052,7 +1124,7 @@ class MainWindow(QMainWindow):
     def open_settings(self):
         previous_theme = get_saved_theme()
         previous_mode = get_start_mode()
-        dlg = SettingsDialog(self)
+        dlg = SettingsDialog(self, self.check_updates)
         if dlg.exec() != QDialog.Accepted:
             return
         theme = dlg.selected_theme()

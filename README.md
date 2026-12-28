@@ -6,7 +6,7 @@ Client desktop SSH + SFTP (PySide6) réunissant :
 - un **navigateur SFTP** intégré (listing, navigation, upload/download, renommage, suppression,
   nouveau fichier / nouveau dossier),
 - les deux dans **la même fenêtre**, côte à côte (panneau partageable via le splitter),
-- plusieurs sessions sous forme d’**onglets** (bouton « ✕ » sur chaque onglet),
+- plusieurs sessions sous forme d’**onglets** (bouton « ✕ » rouge sur l’onglet actif, onglet « ＋ » à la suite des onglets pour ouvrir une connexion, `Ctrl+N`), avec un onglet **Accueil** ouvert au démarrage à la place de la fenêtre de connexion,
 - synchronisation automatique du panneau SFTP quand vous tapez `cd` dans le terminal (SSH → SFTP),
   y compris avec complétion TAB ou collage,
 - **vérification des clés d'hôte** via `~/.ssh/known_hosts` (empreinte SHA256 et confirmation pour toute clé nouvelle ou modifiée ; gestion dans **⚙ Paramètres → Clés d'hôte connues…**),
@@ -63,9 +63,9 @@ Le workflow `.github/workflows/release-portable.yml` build le portable Windows e
 à la **GitHub Release** quand un tag `v*` est poussé (ou via exécution manuelle).
 
 ### Mise à jour
-- L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans la barre d'outils.
+- L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans **⚙ Paramètres** (roue crantée à droite du bandeau).
 - La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`).
-- La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**) : la proposition de mise à jour apparaît avant la fenêtre de connexion SSH.
+- La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**) : la proposition de mise à jour apparaît au lancement, sans bloquer l’onglet « Accueil ».
 - Pour l’exécutable portable, la mise à jour peut être **téléchargée et installée automatiquement**
   (avec confirmation et barre de progression) : un petit script détaché remplace les fichiers du
   dossier de l’application après sa fermeture, puis relance `TermDock.exe`.

@@ -3,6 +3,13 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.8] - 2026-12-28
+### Modifié
+- Le bouton « ✕ » de l'onglet actif est **rouge en permanence** (`#ff6b6b` sombre / `#cf222e` clair), et pas seulement au survol ; le survol garde le fond rouge avec le « ✕ » blanc.
+- Bandeau du haut simplifié : suppression de la poignée à points (barre non déplaçable), plus de texte « Paramètres » ni de bouton « Vérifier les mises à jour » ; une **roue crantée** (icône seule, infobulle) est alignée à droite, l'état de connexion reste à gauche.
+- « Vérifier les mises à jour » est désormais accessible depuis **⚙ → Vérifier les mises à jour**, à côté de « Clés d'hôte connues… ».
+- « Nouvelle connexion » devient un onglet « ＋ » placé **à la suite des onglets** (accessible aussi par `Ctrl+N`) ; au lancement, un **onglet « Accueil »** s'ouvre par défaut avec un bouton de connexion, au lieu de la fenêtre de connexion. La vérification des mises à jour au démarrage reste active en arrière-plan.
+
 ## [1.1.7] - 2026-12-28
 ### Modifié
 - Onglets un peu plus gais et lisibles dans les deux thèmes : onglet actif en bleu (`#356a9b` sombre / `#2e8ecf` clair) avec texte blanc, survol coloré, coins plus arrondis et fine ligne d'accent bleue au-dessus du panneau ; onglets inactifs légèrement nuancés pour mieux distinguer les sessions.
