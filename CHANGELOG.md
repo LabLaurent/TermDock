@@ -3,6 +3,10 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [Non publié]
+### Corrigé
+- Onglet « Accueil » : le cadre du message de bienvenue était limité à sa hauteur minimale, ce qui tronquait les deux lignes du texte ; le cadre prend désormais sa hauteur naturelle et le texte s'affiche entièrement.
+
 ## [1.1.8] - 2026-12-28
 ### Modifié
 - Le bouton « ✕ » de l'onglet actif est **rouge en permanence** (`#ff6b6b` sombre / `#cf222e` clair), et pas seulement au survol ; le survol garde le fond rouge avec le « ✕ » blanc.
