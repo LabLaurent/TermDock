@@ -63,7 +63,7 @@ Le workflow `.github/workflows/release-portable.yml` build le portable Windows e
 à la **GitHub Release** quand un tag `v*` est poussé (ou via exécution manuelle).
 
 ### Mise à jour
-- L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans **⚙ Paramètres** (roue crantée à droite du bandeau).
+- L’appli affiche sa version en bas à droite et propose **Vérifier les mises à jour** dans **⚙ Paramètres** (roue crantée à droite de la ligne des onglets).
 - La vérification consulte la dernière release GitHub (`LabLaurent/TermDock`).
 - La vérification au démarrage est activée par défaut (réglable dans **⚙ Paramètres**) : la proposition de mise à jour apparaît au lancement, sans bloquer l’onglet « Accueil ».
 - Pour l’exécutable portable, la mise à jour peut être **téléchargée et installée automatiquement**

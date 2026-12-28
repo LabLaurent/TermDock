@@ -37,10 +37,8 @@ THEMES = {
         },
         "stylesheet": """
             QWidget { color: #e6edf3; background-color: #1e2229; }
-            QToolBar { background: #252b34; border: 0; padding: 3px 8px 3px 10px; spacing: 4px; }
-            QToolBar::handle { width: 0px; height: 0px; border: 0; background: transparent; }
-            QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
-            QToolBar QToolButton:hover { background: #36404d; }
+            QToolButton#settingsTabBtn { background: transparent; border: 0; border-radius: 4px; margin: 0 6px 0 2px; }
+            QToolButton#settingsTabBtn:hover { background: #3a4d63; }
             QTabWidget::pane { border: 1px solid #3a4452; border-top: 2px solid #4f8cc9; top: -1px; }
             QTabWidget::tab-bar { alignment: left; }
             QTabBar::tab { background: #2b3442; color: #a9b7c7; padding: 7px 16px; margin-right: 2px; border-top-left-radius: 6px; border-top-right-radius: 6px; border: 1px solid #3a4452; border-bottom: none; }
@@ -100,10 +98,8 @@ THEMES = {
         },
         "stylesheet": """
             QWidget { color: #1f2328; background-color: #f3f4f6; }
-            QToolBar { background: #eaecef; border: 0; padding: 3px 8px 3px 10px; spacing: 4px; }
-            QToolBar::handle { width: 0px; height: 0px; border: 0; background: transparent; }
-            QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
-            QToolBar QToolButton:hover { background: #d8dee4; }
+            QToolButton#settingsTabBtn { background: transparent; border: 0; border-radius: 4px; margin: 0 6px 0 2px; }
+            QToolButton#settingsTabBtn:hover { background: #dcefff; }
             QTabWidget::pane { border: 1px solid #c8d2de; border-top: 2px solid #2e8ecf; top: -1px; }
             QTabWidget::tab-bar { alignment: left; }
             QTabBar::tab { background: #e6ebf1; color: #586371; padding: 7px 16px; margin-right: 2px; border-top-left-radius: 6px; border-top-right-radius: 6px; border: 1px solid #d0d7de; border-bottom: none; }

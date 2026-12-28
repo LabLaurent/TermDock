@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
     QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow,
     QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSizePolicy, QSpinBox,
-    QSplitter, QTabBar, QTabWidget, QTableWidget, QTableWidgetItem, QToolBar,
+    QSplitter, QTabBar, QTabWidget, QTableWidget, QTableWidgetItem,
     QToolButton, QVBoxLayout, QWidget, QDockWidget,
 )
 
@@ -33,7 +33,7 @@ from .theme import (
     get_start_mode, get_tab_mode, save_auto_update, save_start_mode, save_tab_mode,
     save_theme,
 )
-from .ui_icons import IconToolButton, ui_icon
+from .ui_icons import IconToolButton, icon_button, ui_icon
 from .update import UpdateCancelled, UpdateInfo, check_for_update, download_update, install_update
 from .version import __version__, GITHUB_REPO
 
@@ -743,25 +743,16 @@ class MainWindow(QMainWindow):
         self.tabs.tabBar().setTabButton(0, QTabBar.RightSide, None)
         self.tabs.tabBar().setTabButton(1, QTabBar.RightSide, None)
 
-        tb = QToolBar("Barre supérieure")
-        tb.setMovable(False)
-        tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
-        tb.setIconSize(QSize(20, 20))
-        self.addToolBar(tb)
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        tb.addWidget(spacer)
-        settings_act = QAction(ui_icon("settings"), "Paramètres", self)
-        settings_act.setToolTip("Paramètres")
-        settings_act.triggered.connect(self.open_settings)
-        tb.addAction(settings_act)
+        self.settings_btn = icon_button("settings", "Paramètres", self.open_settings, self.tabs)
+        self.settings_btn.setObjectName("settingsTabBtn")
+        self.settings_btn.setFixedSize(32, 28)
+        self.tabs.setCornerWidget(self.settings_btn, Qt.TopRightCorner)
 
         new_shortcut = QAction("Nouvelle connexion", self)
         new_shortcut.setShortcut("Ctrl+N")
         new_shortcut.triggered.connect(self.new_connection)
         self.addAction(new_shortcut)
 
-        self._main_actions = ((settings_act, "settings"),)
         app = QApplication.instance()
         if app is not None:
             app.paletteChanged.connect(self._refresh_icons)
@@ -878,8 +869,6 @@ class MainWindow(QMainWindow):
 
     def _refresh_icons(self):
         """Re-tint vector icons after a theme/palette change."""
-        for action, name in self._main_actions:
-            action.setIcon(ui_icon(name))
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
             if isinstance(tab, SessionTab):

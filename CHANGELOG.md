@@ -6,7 +6,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ver
 ## [1.1.9] - 2026-12-28
 ### Modifié
 - Panneau SFTP à l'ouverture : le séparateur donne désormais ~42 % de la largeur au navigateur (au moins 420 px, contre ~222 px auparavant), avec une largeur minimale de 360 px ; la colonne « Nom » récupère l'espace (≈228 px à 1280 px de large au lieu de 16 px) grâce à la désactivation de l'étirement de la dernière colonne et à des largeurs fixées pour Taille / Type / Modifié.
-- Bandeau du haut : le libellé d'état (« Prêt », « Connecté à… ») est supprimé — les messages restent affichés dans le **Journal** en bas et dans la barre d'état ; le bandeau ne contient plus que la roue crantée « Paramètres » à droite.
+- Bandeau du haut supprimé : le libellé d'état (« Prêt », « Connecté à… ») n'était plus utile (les messages restent dans le **Journal** en bas et la barre d'état), laissant une barre vide ; la **roue crantée « Paramètres »** est désormais placée sur la ligne des onglets, à droite.
 
 ### Corrigé
 - Onglet « Accueil » : le cadre du message de bienvenue était limité à sa hauteur minimale, ce qui tronquait les deux lignes du texte ; le cadre prend désormais sa hauteur naturelle et le texte s'affiche entièrement.
