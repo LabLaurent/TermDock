@@ -737,9 +737,6 @@ class MainWindow(QMainWindow):
         tb.setToolButtonStyle(Qt.ToolButtonIconOnly)
         tb.setIconSize(QSize(20, 20))
         self.addToolBar(tb)
-        self.status_label = QLabel("Prêt")
-        self.status_label.setObjectName("topStatus")
-        tb.addWidget(self.status_label)
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         tb.addWidget(spacer)
@@ -860,7 +857,6 @@ class MainWindow(QMainWindow):
         self._update_tab_close_buttons()
 
     def show_status(self, text: str):
-        self.status_label.setText(text)
         self.log.appendPlainText(text)
         self.statusBar().showMessage(text, 5000)
 
@@ -886,7 +882,6 @@ class MainWindow(QMainWindow):
             )
 
     def show_error(self, text: str):
-        self.status_label.setText(text)
         self.log.appendPlainText("[ERREUR] " + text)
         self.log_dock.show()
         self.statusBar().showMessage(text, 8000)

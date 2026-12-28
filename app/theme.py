@@ -41,7 +41,6 @@ THEMES = {
             QToolBar::handle { width: 0px; height: 0px; border: 0; background: transparent; }
             QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
             QToolBar QToolButton:hover { background: #36404d; }
-            QLabel#topStatus { color: #a9b7c7; padding-left: 4px; }
             QTabWidget::pane { border: 1px solid #3a4452; border-top: 2px solid #4f8cc9; top: -1px; }
             QTabWidget::tab-bar { alignment: left; }
             QTabBar::tab { background: #2b3442; color: #a9b7c7; padding: 7px 16px; margin-right: 2px; border-top-left-radius: 6px; border-top-right-radius: 6px; border: 1px solid #3a4452; border-bottom: none; }
@@ -105,7 +104,6 @@ THEMES = {
             QToolBar::handle { width: 0px; height: 0px; border: 0; background: transparent; }
             QToolBar QToolButton { padding: 4px 8px; border-radius: 4px; }
             QToolBar QToolButton:hover { background: #d8dee4; }
-            QLabel#topStatus { color: #57606a; padding-left: 4px; }
             QTabWidget::pane { border: 1px solid #c8d2de; border-top: 2px solid #2e8ecf; top: -1px; }
             QTabWidget::tab-bar { alignment: left; }
             QTabBar::tab { background: #e6ebf1; color: #586371; padding: 7px 16px; margin-right: 2px; border-top-left-radius: 6px; border-top-right-radius: 6px; border: 1px solid #d0d7de; border-bottom: none; }

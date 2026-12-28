@@ -4,6 +4,9 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ver
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
 ## [Non publié]
+### Modifié
+- Bandeau du haut : le libellé d'état (« Prêt », « Connecté à… ») est supprimé — les messages restent affichés dans le **Journal** en bas et dans la barre d'état ; le bandeau ne contient plus que la roue crantée « Paramètres » à droite.
+
 ### Corrigé
 - Onglet « Accueil » : le cadre du message de bienvenue était limité à sa hauteur minimale, ce qui tronquait les deux lignes du texte ; le cadre prend désormais sa hauteur naturelle et le texte s'affiche entièrement.
 
