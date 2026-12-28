@@ -3,6 +3,10 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.7] - 2026-12-28
+### Modifié
+- Onglets un peu plus gais et lisibles dans les deux thèmes : onglet actif en bleu (`#356a9b` sombre / `#2e8ecf` clair) avec texte blanc, survol coloré, coins plus arrondis et fine ligne d'accent bleue au-dessus du panneau ; onglets inactifs légèrement nuancés pour mieux distinguer les sessions.
+
 ## [1.1.6] - 2026-12-24
 ### Modifié
 - Le script d'installation renomme automatiquement le dossier portable pour qu'il corresponde à la version installée (`TermDock-portable-win64-v1.1.2` → `TermDock-portable-win64-v1.1.6`) lorsque le nom suit la convention `-vX.Y.Z` ; repli sur une mise à jour sur place si le renommage échoue ou si le dossier cible existe déjà.
