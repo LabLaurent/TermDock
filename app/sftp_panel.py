@@ -133,8 +133,11 @@ class SftpPanel(QWidget):
             new_path = self.sftp.normalize(path)
             self.sftp.listdir_attr(new_path)
         except Exception as exc:
+            message = f"Impossible d'ouvrir « {path} » : {exc}"
             if not quiet:
-                self.error.emit(f"Impossible d'ouvrir « {path} » : {exc}")
+                self.error.emit(message)
+            else:
+                self.status.emit("SFTP (synchro cd) : " + message)
             return
         if new_path != self.path:
             self._history.append(self.path)

@@ -3,6 +3,10 @@
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et versionnage
 [SemVer](https://semver.org/lang/fr/) (`MAJEUR.MINEUR.CORRECTIF`).
 
+## [1.1.10] - 2026-12-28
+### Corrigé
+- Synchro `cd` → SFTP plus fiable : reconnaissance du nouveau dossier directement dans le **prompt affiché** après la commande (même si la ligne saisie n'a pas été reconnue), prise en charge des prompts sans espace après `#`/`$`/`>` et du dernier prompt reçu sans retour à la ligne, et affichage dans le **Journal** des erreurs SFTP qui empêchaient la navigation (auparavant silencieuses, par exemple permissions sur `/var/lib/3cxpbx`).
+
 ## [1.1.9] - 2026-12-28
 ### Modifié
 - Panneau SFTP à l'ouverture : le séparateur donne désormais ~42 % de la largeur au navigateur (au moins 420 px, contre ~222 px auparavant), avec une largeur minimale de 360 px ; la colonne « Nom » récupère l'espace (≈228 px à 1280 px de large au lieu de 16 px) grâce à la désactivation de l'étirement de la dernière colonne et à des largeurs fixées pour Taille / Type / Modifié.

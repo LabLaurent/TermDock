@@ -184,8 +184,10 @@ _ANSI_RE = re.compile(
     r"|\x1b\[[0-?]*[ -/]*[@-~]"           # CSI (colors, cursor moves, ...)
     r"|\x1b[@-Z\\-_]"                     # two-character ESC sequences
 )
-# Shell prompt end (e.g. "user@host:/etc# " or "user@host:~$ ").
-_PROMPT_RE = re.compile(r"[#$>]\s+")
+# Shell prompt end (e.g. "user@host:/etc# ", "user@host:/etc#cd", "user@host:~$ ").
+_PROMPT_RE = re.compile(r"[#$>]\s*")
+# Standalone prompt line showing the current directory (e.g. "root@host:/var/lib/3cxpbx#").
+_PROMPT_CWD_RE = re.compile(r"^(?:[^\s:]+@)?[^\s:]*:(/[^\s#]*|~[^\s#]*)[#$>]\s*$")
 
 
 class SessionTab(QWidget):
@@ -331,6 +333,17 @@ class SessionTab(QWidget):
             cmd = fragment[matches[-1].end():].strip()
             if cmd:
                 self._maybe_follow_cd(cmd)
+            else:
+                # No command after the prompt: the shell is showing its new cwd.
+                cwd = _PROMPT_CWD_RE.match(fragment)
+                if cwd:
+                    self._schedule_sftp_cd(cwd.group(1))
+        # The final prompt often arrives without a trailing newline and stays in
+        # _out_tail; it also reveals the shell's new directory.
+        tail = self._out_tail.rstrip("\r").split("\r")[-1].strip()
+        cwd = _PROMPT_CWD_RE.match(tail)
+        if cwd:
+            self._schedule_sftp_cd(cwd.group(1))
 
     def _detect_osc7(self, data: bytes) -> None:
         # OSC 7 format: ESC ] 7 ; file://host/path BEL  or ST (ESC \)
